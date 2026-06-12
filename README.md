@@ -1,39 +1,35 @@
-# Gestoria Sonia - sitio con panel administrativo
+# Gestoría Sonia — sitio web con panel administrativo
 
-## Requisitos
+Sitio web para una gestoría de Jardín América (Misiones, Argentina): gestoría del automotor e inmobiliaria, seguros y publicación de autos e inmuebles en venta.
 
-- Node.js 24 o superior.
+## Stack
 
-## Como iniciar
+- **Frontend:** HTML, CSS y JavaScript (sitio estático).
+- **Panel administrativo:** Node.js sin frameworks, con base de datos SQLite.
+- El sitio público se hostea como estático; el panel corre en local.
 
-1. Abre una terminal en esta carpeta.
-2. Ejecuta:
+## Funcionalidades
+
+- Páginas públicas de servicios, autos e inmuebles conectadas a la base de datos.
+- Panel administrativo con login y manejo de sesión.
+- CRUD de autos e inmuebles, con carga de portada y galería de imágenes.
+- Cotizador de transferencias y formularios de contacto/reserva.
+
+## Cómo iniciar (desarrollo)
+
+Requiere Node.js 24 o superior.
 
 ```bash
 npm start
 ```
 
-3. Abre [http://localhost:3000](http://localhost:3000)
-4. Para entrar al panel abre [http://localhost:3000/admin.html](http://localhost:3000/admin.html)
+- Sitio: [http://localhost:3000](http://localhost:3000)
+- Panel: [http://localhost:3000/admin.html](http://localhost:3000/admin.html)
 
-## Credenciales iniciales
-
-- Usuario: `admin`
-- Clave inicial: `admin1234`
-
-La cuenta inicial se crea solo la primera vez. Despues puedes cambiar la clave desde la pestana `Cuenta` del panel.
-
-## Que incluye
-
-- Login con sesion para el panel.
-- Base de datos SQLite local en `data/gestoria-sonia.db`.
-- CRUD de autos e inmuebles.
-- Carga de portada y galeria de imagenes desde el panel.
-- Paginas publicas conectadas directamente a la base de datos.
+La cuenta de administrador se crea en el primer arranque y la clave se define con la variable de entorno `ADMIN_PASSWORD`. Cambiá la clave desde la pestaña **Cuenta** del panel después del primer acceso.
 
 ## Archivos principales
 
-- `server.js`: servidor HTTP, autenticacion y API.
-- `admin.html`: panel administrativo.
-- `js/admin.js`: logica del panel.
-- `js/site.js`: logica publica del sitio.
+- `server.js` — servidor HTTP, autenticación y API.
+- `admin.html` + `js/admin.js` — panel administrativo.
+- `js/site.js` — lógica pública del sitio.

@@ -6,3 +6,10 @@ uploads/*
 
 gmail-env-hostinger.txt
 .env
+
+# Pinegrow junk
+_pginfo/
+_pgbackup/
+
+# Claude Code
+.claude/
