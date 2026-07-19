@@ -34,7 +34,7 @@ const SERVICE_PAGES = [
     serviceName: 'Transferencia automotor',
     serviceType: 'Gestoría del automotor',
     parentName: 'Gestoría del automotor',
-    parentPath: 'gestoria.html',
+    parentPath: 'autos.html',
     homeLabel: 'Volver a servicios',
     title: 'Transferencia automotor en Jardín América | Gestoría Sonia',
     description:
@@ -48,7 +48,7 @@ const SERVICE_PAGES = [
     serviceName: 'Informe de dominio automotor',
     serviceType: 'Gestoría del automotor',
     parentName: 'Gestoría del automotor',
-    parentPath: 'gestoria.html',
+    parentPath: 'autos.html',
     homeLabel: 'Volver a servicios',
     title: 'Informe de dominio automotor | Gestoría Sonia',
     description:
@@ -62,7 +62,7 @@ const SERVICE_PAGES = [
     serviceName: 'Denuncia de venta del automotor',
     serviceType: 'Gestoría del automotor',
     parentName: 'Gestoría del automotor',
-    parentPath: 'gestoria.html',
+    parentPath: 'autos.html',
     homeLabel: 'Volver a servicios',
     title: 'Denuncia de venta del automotor | Gestoría Sonia',
     description:
@@ -76,7 +76,7 @@ const SERVICE_PAGES = [
     serviceName: 'Cédula y título del automotor',
     serviceType: 'Gestoría del automotor',
     parentName: 'Gestoría del automotor',
-    parentPath: 'gestoria.html',
+    parentPath: 'autos.html',
     homeLabel: 'Volver a servicios',
     title: 'Cédula y título del automotor | Gestoría Sonia',
     description:
@@ -90,7 +90,7 @@ const SERVICE_PAGES = [
     serviceName: 'Inscripción 0 km',
     serviceType: 'Gestoría del automotor',
     parentName: 'Gestoría del automotor',
-    parentPath: 'gestoria.html',
+    parentPath: 'autos.html',
     homeLabel: 'Volver a servicios',
     title: 'Inscripción 0 km | Gestoría Sonia',
     description:
@@ -104,7 +104,7 @@ const SERVICE_PAGES = [
     serviceName: 'Prendas y trámites registrales',
     serviceType: 'Gestoría del automotor',
     parentName: 'Gestoría del automotor',
-    parentPath: 'gestoria.html',
+    parentPath: 'autos.html',
     homeLabel: 'Volver a servicios',
     title: 'Prendas y trámites registrales | Gestoría Sonia',
     description:
@@ -118,7 +118,7 @@ const SERVICE_PAGES = [
     serviceName: 'Asesoramiento de gestoría del automotor',
     serviceType: 'Gestoría del automotor',
     parentName: 'Gestoría del automotor',
-    parentPath: 'gestoria.html',
+    parentPath: 'autos.html',
     homeLabel: 'Volver a servicios',
     title: 'Asesoramiento de gestoría del automotor | Gestoría Sonia',
     description:
@@ -605,7 +605,7 @@ function buildPageConfig() {
     webPageType: 'WebPage',
     breadcrumb: [
       { name: 'Inicio', path: '/' },
-      { name: 'Gestoría del automotor', path: '/gestoria.html' },
+      { name: 'Gestoría del automotor', path: '/autos.html' },
       { name: 'Cotizar transferencia', path: '/cotizar-transferencia.html' },
     ],
   };
@@ -613,7 +613,7 @@ function buildPageConfig() {
     webPageType: 'WebPage',
     breadcrumb: [
       { name: 'Inicio', path: '/' },
-      { name: 'Gestoría del automotor', path: '/gestoria.html' },
+      { name: 'Gestoría del automotor', path: '/autos.html' },
     ],
   };
   pageConfig['gestoria-inmobiliaria.html'].schemas = {

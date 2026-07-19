@@ -13,3 +13,6 @@ _pgbackup/
 
 # Claude Code
 .claude/
+
+# Respaldos temporales de trabajo
+.scratchpad_*

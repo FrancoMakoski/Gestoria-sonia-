@@ -27,7 +27,7 @@ body.legal-page {
 
 .legal-eyebrow {
   display: inline-block;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.12em;
   text-transform: uppercase;
@@ -39,7 +39,7 @@ body.legal-page {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 12px;
+  font-size: 13px;
   color: #bbb;
   margin-bottom: 16px;
 }
@@ -50,7 +50,7 @@ body.legal-page {
 .legal-hero-copy .breadcrumb a:hover { color: #333; }
 
 .legal-hero-copy h1 {
-  font-size: 20px;
+  font-size: 32px;
   font-weight: 700;
   color: #111;
   line-height: 1.4;
@@ -58,7 +58,7 @@ body.legal-page {
 }
 
 .legal-hero-copy > p {
-  font-size: 13.5px;
+  font-size: 16px;
   color: #555;
   line-height: 1.75;
   margin: 0;
@@ -67,11 +67,11 @@ body.legal-page {
 .legal-hero-card {
   background: #f9f9f8;
   border: 1px solid #e8e8e6;
-  border-radius: 8px;
+  border-radius: var(--radius);
   padding: 22px 24px;
 }
 .legal-hero-card h2 {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.1em;
@@ -84,7 +84,7 @@ body.legal-page {
   list-style: none;
 }
 .legal-hero-card li {
-  font-size: 13px;
+  font-size: 14px;
   color: #444;
   line-height: 1.65;
   padding: 5px 0;
@@ -121,14 +121,14 @@ body.legal-page {
 .legal-card {
   background: #fff;
   border: 1px solid #e8e8e6;
-  border-radius: 6px;
+  border-radius: var(--radius);
   padding: 24px 28px;
   margin-bottom: 8px;
 }
 .legal-card:last-child { margin-bottom: 0; }
 
 .legal-card h2 {
-  font-size: 11px;
+  font-size: 14px;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.1em;
@@ -137,7 +137,7 @@ body.legal-page {
 }
 
 .legal-card p {
-  font-size: 13.5px;
+  font-size: 15px;
   color: #333;
   line-height: 1.75;
   margin: 0 0 10px;
@@ -149,7 +149,7 @@ body.legal-page {
   padding-left: 18px;
 }
 .legal-list li {
-  font-size: 13.5px;
+  font-size: 15px;
   color: #333;
   line-height: 1.75;
   margin-bottom: 4px;
@@ -168,10 +168,10 @@ body.legal-page {
   border-left: 3px solid #ddd;
   padding: 14px 18px;
   margin: 14px 0 0;
-  border-radius: 0 4px 4px 0;
+  border-radius: 0 6px 6px 0;
 }
 .legal-note p {
-  font-size: 12.5px;
+  font-size: 14px;
   color: #666;
   line-height: 1.7;
   margin: 0 0 8px;
@@ -193,10 +193,10 @@ body.legal-page {
 }
 .legal-cta-row .btn {
   display: inline-block;
-  padding: 9px 20px;
-  font-size: 12.5px;
+  padding: 11px 22px;
+  font-size: 14px;
   font-weight: 600;
-  border-radius: 5px;
+  border-radius: 6px;
   text-decoration: none;
   letter-spacing: 0.03em;
   transition: background 0.15s, color 0.15s;
@@ -234,11 +234,11 @@ body.legal-page {
 .legal-mini-card {
   background: #fff;
   border: 1px solid #e8e8e6;
-  border-radius: 6px;
+  border-radius: var(--radius);
   padding: 18px 20px;
 }
 .legal-mini-card h3 {
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.1em;
@@ -250,13 +250,13 @@ body.legal-page {
   padding-left: 16px;
 }
 .legal-mini-card li {
-  font-size: 12.5px;
+  font-size: 14px;
   color: #444;
   line-height: 1.65;
   margin-bottom: 4px;
 }
 .legal-mini-card p {
-  font-size: 12.5px;
+  font-size: 14px;
   color: #555;
   line-height: 1.6;
   margin: 0;
@@ -269,7 +269,7 @@ body.legal-page {
 }
 .legal-link-list a {
   display: block;
-  font-size: 12.5px;
+  font-size: 14px;
   color: #444;
   text-decoration: none;
   padding: 7px 0;
@@ -291,11 +291,11 @@ body.legal-page {
 .legal-card .form-group label,
 .legal-card label {
   display: block;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.07em;
-  color: #888;
+  color: var(--ink-soft);
   margin-bottom: 5px;
 }
 .legal-card input[type="text"],
@@ -304,11 +304,11 @@ body.legal-page {
 .legal-card input[type="date"],
 .legal-card textarea {
   width: 100%;
-  padding: 9px 12px;
-  font-size: 13.5px;
+  padding: 11px 13px;
+  font-size: 16px;
   font-family: inherit;
   border: 1px solid #ddd;
-  border-radius: 4px;
+  border-radius: 6px;
   color: #222;
   background: #fafafa;
   box-sizing: border-box;
@@ -329,7 +329,7 @@ body.legal-page {
   display: flex !important;
   align-items: flex-start;
   gap: 10px;
-  font-size: 13px !important;
+  font-size: 14px !important;
   color: #555 !important;
   text-transform: none !important;
   letter-spacing: 0 !important;
@@ -345,7 +345,7 @@ body.legal-page {
 
 .legal-status {
   margin-top: 14px;
-  font-size: 13px;
+  font-size: 14px;
   color: #555;
   line-height: 1.6;
 }
