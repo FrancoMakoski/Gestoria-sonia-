@@ -3,7 +3,9 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <link rel="icon" type="image/png" href="img/site-icon.png?v=20260506-231437">
+  <link rel="icon" type="image/png" sizes="192x192" href="img/site-icon.png?v=20260506-231437">
+  <link rel="icon" type="image/png" sizes="32x32" href="img/favicon.png?v=20260506-231437">
+  <link rel="apple-touch-icon" href="img/site-icon.png?v=20260506-231437">
   <title>Cotizar transferencia automotor en Misiones | Gestoría Sonia</title>
   <meta name="description" content="Calculá el costo orientativo de una transferencia automotor o moto y seguí la gestión por WhatsApp con Gestoría Sonia.">
   <link rel="canonical" href="https://gestoriasonia.ar/cotizar-transferencia">
@@ -71,7 +73,7 @@
         "@type": "ListItem",
         "position": 2,
         "name": "Gestoría del automotor",
-        "item": "https://gestoriasonia.ar/gestoria"
+        "item": "https://gestoriasonia.ar/autos"
       },
       {
         "@type": "ListItem",
@@ -164,11 +166,19 @@
 </nav>
 
 
+<section class="gestoria-hero">
+  <div class="gestoria-hero-content">
+    <p class="hero-crumb"><a href="/">Inicio</a> / <a href="transferencia-automotor">Transferencia automotor</a> / <span>Cotizar transferencia</span></p>
+    <h1>Cotiz&aacute; tu transferencia automotor</h1>
+    <a href="#cotizador" class="btn btn-primary">Completar formulario</a>
+  </div>
+</section>
+
 <section class="section" id="cotizador">
   <div class="transferencia-layout transferencia-layout--single">
     <div class="transferencia-form-card transferencia-form-card--single">
       <span class="transferencia-card-tag">Datos del veh&iacute;culo</span>
-      <h3>Complet&aacute; los datos</h3>
+      <h2>Complet&aacute; los datos</h2>
 
       <form id="transferencia-form" novalidate>
         <div class="form-group">
@@ -233,7 +243,7 @@
         </div>
 
         <div class="form-group">
-          <label>&iquest;Hace cu&aacute;nto se certific&oacute; la firma del <span class="text-underline">comprador</span>?</label>
+          <label for="buyer-signature-range">&iquest;Hace cu&aacute;nto se certific&oacute; la firma del <span class="text-underline">comprador</span>?</label>
           <select id="buyer-signature-range" name="buyerSignatureRange" required>
             <option value="lt15" selected>Menos de 15 d&iacute;as h&aacute;biles</option>
             <option value="gt15">M&aacute;s de 15 d&iacute;as h&aacute;biles</option>

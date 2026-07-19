@@ -23,6 +23,10 @@
     --brand-warm: var(--cream-deep);
     --accent: var(--gold);
     --accent-rgb: 201, 166, 107;
+    /* Variante oscura del dorado para TEXTO sobre fondos claros.
+       El dorado --gold sobre blanco/crema da 2.0–2.3:1 (falla WCAG AA).
+       --gold-ink mantiene el mismo tono pero llega a ~5:1. */
+    --gold-ink: #7e6130;
     --red: var(--navy);
     --red-dark: var(--navy-deep);
     --red-light: var(--gold);
@@ -224,7 +228,7 @@ button {
 .nav-links a.active,
 .nav-dropdown-toggle.active {
     background: none;
-    color: #ff8a00;
+    color: var(--navy);
 }
 
 .nav-links a:hover::after,
@@ -275,8 +279,8 @@ button {
 
 .nav-dropdown-menu a:hover,
 .nav-dropdown-menu a.active {
-    color: #ff8a00;
-    background: rgba(255,138,0,0.07);
+    color: var(--navy);
+    background: rgba(var(--accent-rgb),0.10);
 }
 
 @media (min-width: 901px) {
@@ -1516,14 +1520,14 @@ body.home-service-modal-open {
 }
 
 .home-service-modal-close:hover {
-    color: #ff8a00;
-    border-color: rgba(255,138,0,0.3);
-    background: rgba(255,138,0,0.07);
+    color: var(--navy);
+    border-color: rgba(var(--accent-rgb),0.35);
+    background: rgba(var(--accent-rgb),0.10);
 }
 
 .home-service-modal-eyebrow {
     margin-bottom: 10px;
-    color: #ff8a00;
+    color: var(--gold-ink);
     font-size: 12px;
     font-weight: 800;
     letter-spacing: 0.08em;
@@ -1562,14 +1566,14 @@ body.home-service-modal-open {
 
 .home-service-modal-list a::after {
     content: '>';
-    color: #ff8a00;
+    color: var(--gold-ink);
     font-weight: 800;
 }
 
 .home-service-modal-list a:hover {
-    color: #ff8a00;
-    border-color: rgba(255,138,0,0.3);
-    background: rgba(255,138,0,0.07);
+    color: var(--navy);
+    border-color: rgba(var(--accent-rgb),0.35);
+    background: rgba(var(--accent-rgb),0.10);
     transform: translateY(-1px);
 }
 
@@ -4819,6 +4823,8 @@ body.home-service-modal-open {
     margin-bottom: 12px;
 }
 
+.transferencia-form-card h2,
+.transferencia-result-card h2,
 .transferencia-form-card h3,
 .transferencia-result-card h3 {
     font-size: 28px;
@@ -4910,7 +4916,9 @@ body.home-service-modal-open {
 .vehicle-type-option.is-active > span {
     background: var(--accent);
     border-color: var(--accent);
-    color: var(--white);
+    /* Blanco sobre dorado daba 2.3:1; el navy sobre dorado cumple AA
+       y conserva el dorado como color de estado seleccionado. */
+    color: var(--navy);
     transform: translateY(-1px);
 }
 
@@ -6254,7 +6262,7 @@ body.home-service-modal-open {
     .nav-links.open a.active,
     .nav-links.open .nav-dropdown-toggle.active {
         background: #f4f4f4;
-        color: #ff8a00;
+        color: var(--navy);
     }
 
     .nav-links.open .nav-dropdown-menu {
@@ -6289,8 +6297,8 @@ body.home-service-modal-open {
 
     .nav-links.open .nav-dropdown-menu a:hover,
     .nav-links.open .nav-dropdown-menu a.active {
-        color: #ff8a00;
-        background: rgba(255,138,0,0.07);
+        color: var(--navy);
+        background: rgba(var(--accent-rgb),0.10);
     }
 
     .home-service-modal {
@@ -6505,6 +6513,8 @@ body.home-service-modal-open {
         grid-template-columns: 1fr;
     }
 
+    .transferencia-form-card h2,
+    .transferencia-result-card h2,
     .transferencia-form-card h3,
     .transferencia-result-card h3 {
         font-size: 24px;
@@ -6863,7 +6873,8 @@ body.home-service-modal-open {
     font-weight: 800;
     letter-spacing: 0.08em;
     text-transform: uppercase;
-    color: var(--accent);
+    /* El panel tiene fondo blanco: el dorado normal daba 2.3:1. */
+    color: var(--gold-ink);
 }
 
 .titulos-hero-panel strong {
@@ -7077,9 +7088,9 @@ body.home-service-modal-open {
 
     .nav-icon-btn,
       .nav-toggle {
-        min-width: 38px;
-        width: 38px;
-        height: 38px;
+        min-width: 40px;
+        width: 40px;
+        height: 40px;
         border-radius: 12px;
     }
 
@@ -7700,8 +7711,14 @@ body.home-service-modal-open {
     color: var(--black);
 }
 
+/* Acentos sobre fondo OSCURO (hero navy): dorado normal. */
 .home-hero h1 em,
-.interior-hero h1 em,
+.interior-hero h1 em {
+    color: var(--accent);
+}
+
+/* Acentos sobre fondo CLARO (secciones y tarjetas blancas): dorado oscuro
+   para cumplir contraste AA. */
 .quienes-texto h3 em,
 .section-link,
 .reviews-eyebrow,
@@ -7709,7 +7726,7 @@ body.home-service-modal-open {
 .quienes-eyebrow,
 .quienes-credential-label,
 .titulo-card-kicker {
-    color: var(--accent);
+    color: var(--gold-ink);
 }
 
 .hero-tag,
@@ -7993,7 +8010,7 @@ a:hover {
 .nav-dropdown-toggle.active,
 .nav-dropdown-menu a:hover,
 .nav-dropdown-menu a.active {
-    color: #ff8a00;
+    color: var(--navy);
 }
 
 .nav-search,
@@ -8078,7 +8095,7 @@ a:hover {
     line-height: 1.02;
     letter-spacing: 0;
     text-transform: none;
-    color: #ffffff;
+    color: var(--white);
 }
 
 .home-hero h1 em,
@@ -8101,9 +8118,17 @@ a:hover {
     color: var(--gold);
 }
 
+/* Eyebrows sobre fondo OSCURO (hero navy): el dorado da 7.3:1, se mantiene. */
 .hero-tag,
 .home-hero .hero-tag,
-.interior-hero .hero-tag,
+.interior-hero .hero-tag {
+    background: rgba(201, 166, 107, 0.12);
+    border: 1px solid rgba(201, 166, 107, 0.28);
+    color: var(--gold);
+}
+
+/* Eyebrows sobre fondo CLARO (tarjetas blancas/crema): el dorado daba 2.0–2.3:1.
+   Se usa --gold-ink (mismo tono, más oscuro) para cumplir WCAG AA. */
 .contact-form .contact-eyebrow,
 .gestoria-service-eyebrow,
 .gestoria-service-card-tag,
@@ -8112,7 +8137,7 @@ a:hover {
 .titulo-card-kicker {
     background: rgba(201, 166, 107, 0.12);
     border: 1px solid rgba(201, 166, 107, 0.28);
-    color: var(--gold);
+    color: var(--gold-ink);
 }
 
 .section-header h2,
@@ -8260,10 +8285,11 @@ a:hover {
     color: var(--gold);
 }
 
+/* .contact-info tiene fondo navy (linear-gradient) => el dorado da 5.1:1 y se mantiene. */
 .contact-info .contact-eyebrow,
 .contact-section .contact-info .contact-eyebrow {
-    background: rgba(201, 166, 107, 0.14);
-    border: 1px solid rgba(201, 166, 107, 0.32);
+    background: rgba(var(--accent-rgb), 0.14);
+    border: 1px solid rgba(var(--accent-rgb), 0.32);
     color: var(--gold);
 }
 
@@ -8394,11 +8420,11 @@ a:hover {
 .gestoria-hero h1,
 .market-page-hero h1 {
     font-family: var(--font-script);
-    font-size: 68px;
+    font-size: 72px;
     font-weight: 400;
     line-height: 1.02;
     letter-spacing: 0;
-    color: #ffffff;
+    color: var(--white);
 }
 
 .gestoria-hero p,
@@ -8924,8 +8950,8 @@ a:hover {
     }
 
     .reviews-carousel-btn {
-        width: 34px;
-        height: 34px;
+        width: 40px;
+        height: 40px;
     }
 }
 

@@ -2,6 +2,7 @@ const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
+const zlib = require('node:zlib');
 const { URL } = require('node:url');
 const { DatabaseSync } = require('node:sqlite');
 
@@ -39,6 +40,11 @@ const GMAIL_REFRESH_TOKEN = process.env.GMAIL_REFRESH_TOKEN || '';
 const GMAIL_FROM_EMAIL = process.env.GMAIL_FROM_EMAIL || 'francomakoski4@gmail.com';
 const GMAIL_TO_EMAIL = process.env.GMAIL_TO_EMAIL || 'francomakoski4@gmail.com';
 
+// Cache de prepared statements (se usa desde el arranque, por eso va declarado arriba).
+const statementCache = new Map();
+// Retencion de datos de analytics (dias).
+const RETENTION_DAYS_ANALYTICS = 90;
+
 // Cache de reseñas en memoria (se renueva cada 24 horas)
 const reviewsCache = { data: null, expiresAt: 0 };
 const REVIEWS_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
@@ -49,12 +55,26 @@ const GEO_CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 días
 const SESSION_DAYS = 30;
 const MAX_BODY_SIZE = 30 * 1024 * 1024;
 const DEFAULT_ADMIN_USER = process.env.ADMIN_USERNAME || 'admin';
-const DEFAULT_ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'admin1234';
 
 // Rate limiting — protección contra fuerza bruta en el login
 const loginAttempts = new Map(); // ip -> { count, resetAt }
 const LOGIN_MAX_ATTEMPTS = 10;
 const LOGIN_WINDOW_MS = 15 * 60 * 1000; // 15 minutos
+
+// Rate limiting genérico para endpoints públicos de escritura (anti-spam/abuso).
+const publicWriteAttempts = new Map(); // "ruta:ip" -> { count, resetAt }
+
+function checkRateLimit(key, maxAttempts, windowMs) {
+  const now = Date.now();
+  const record = publicWriteAttempts.get(key) || { count: 0, resetAt: now + windowMs };
+  if (now > record.resetAt) { record.count = 0; record.resetAt = now + windowMs; }
+  record.count++;
+  publicWriteAttempts.set(key, record);
+  if (record.count > maxAttempts) {
+    const waitMin = Math.ceil((record.resetAt - now) / 60000);
+    throw createHttpError(429, `Demasiadas solicitudes. Esperá ${waitMin} minuto(s).`, true);
+  }
+}
 
 const MIME_TYPES = {
   '.css': 'text/css; charset=utf-8',
@@ -166,12 +186,19 @@ ensureDir(path.join(UPLOADS_DIR, 'inmuebles'));
 const db = new DatabaseSync(DB_PATH);
 db.exec('PRAGMA foreign_keys = ON;');
 db.exec('PRAGMA journal_mode = WAL;');
+// Con WAL, NORMAL es seguro (solo se arriesga el ultimo commit ante un crash del SO,
+// no ante un crash de la app) y elimina un fsync bloqueante por cada escritura.
+db.exec('PRAGMA synchronous = NORMAL;');
 
 initDatabase();
 migrateDatabase();
+createIndexes();
 ensureDefaultAdmin();
 seedListings();
 seedServiceSettings();
+cleanupOldData();
+// Limpieza periodica: retencion de analytics y purga de sesiones/caches vencidas.
+setInterval(cleanupOldData, 24 * 60 * 60 * 1000).unref();
 
 const server = http.createServer(async (req, res) => {
   try {
@@ -186,11 +213,20 @@ const server = http.createServer(async (req, res) => {
     await serveStatic(req, res, pathname);
   } catch (error) {
     console.error(error);
+    // Si ya se enviaron headers (ej. error a mitad de un stream) no podemos mandar otra respuesta.
+    if (res.headersSent) {
+      res.end();
+      return;
+    }
     sendJson(res, error.statusCode || 500, {
       error: error.expose ? error.message : 'Ocurrio un error interno en el servidor.'
     });
   }
 });
+
+// Red de seguridad: un error no capturado no debe tumbar todo el sitio.
+process.on('uncaughtException', err => console.error('[uncaughtException]', err));
+process.on('unhandledRejection', err => console.error('[unhandledRejection]', err));
 
 server.listen(PORT, () => {
   console.log(`Gestoria Sonia lista en http://localhost:${PORT}`);
@@ -383,12 +419,68 @@ function migrateDatabase() {
   try { runStatement('ALTER TABLE page_views ADD COLUMN lon REAL'); } catch {}
 }
 
+function createIndexes() {
+  db.exec(`
+    CREATE INDEX IF NOT EXISTS idx_page_views_created_at ON page_views(created_at);
+    CREATE INDEX IF NOT EXISTS idx_page_views_page        ON page_views(page);
+    CREATE INDEX IF NOT EXISTS idx_page_views_ip          ON page_views(ip);
+    CREATE INDEX IF NOT EXISTS idx_page_views_country
+      ON page_views(country) WHERE country IS NOT NULL AND country != '';
+    CREATE INDEX IF NOT EXISTS idx_page_views_geo_round
+      ON page_views(ROUND(lat, 2), ROUND(lon, 2)) WHERE lat IS NOT NULL AND lon IS NOT NULL;
+    CREATE INDEX IF NOT EXISTS idx_analytics_events_name_element ON analytics_events(event_name, element);
+    CREATE INDEX IF NOT EXISTS idx_analytics_events_created_at   ON analytics_events(created_at);
+    CREATE INDEX IF NOT EXISTS idx_sessions_expires_at ON sessions(expires_at);
+    CREATE INDEX IF NOT EXISTS idx_sessions_user_id    ON sessions(user_id);
+    CREATE INDEX IF NOT EXISTS idx_autos_list      ON autos(featured DESC, updated_at DESC, id DESC);
+    CREATE INDEX IF NOT EXISTS idx_properties_list ON properties(featured DESC, updated_at DESC, id DESC);
+  `);
+}
+
+// Retencion de datos: analytics viejos y sesiones vencidas no crecen sin limite.
+function cleanupOldData() {
+  try {
+    const cutoff = new Date(Date.now() - RETENTION_DAYS_ANALYTICS * 24 * 60 * 60 * 1000).toISOString();
+    const nowStr = nowIso();
+    const rViews = runStatement('DELETE FROM page_views WHERE created_at < ?', cutoff).changes;
+    const rEvents = runStatement('DELETE FROM analytics_events WHERE created_at < ?', cutoff).changes;
+    const rSessions = runStatement('DELETE FROM sessions WHERE expires_at <= ?', nowStr).changes;
+
+    // Purga de caches en memoria (evita fuga de memoria en procesos de larga duracion).
+    const nowMs = Date.now();
+    for (const [key, record] of loginAttempts) {
+      if (nowMs > record.resetAt) loginAttempts.delete(key);
+    }
+    for (const [key, record] of publicWriteAttempts) {
+      if (nowMs > record.resetAt) publicWriteAttempts.delete(key);
+    }
+    for (const [ip, geo] of geoCache) {
+      if (nowMs - geo.cachedAt > GEO_CACHE_TTL_MS) geoCache.delete(ip);
+    }
+
+    if (rViews || rEvents || rSessions) {
+      console.log(`[cleanup] page_views:-${rViews} analytics_events:-${rEvents} sessions:-${rSessions}`);
+    }
+  } catch (err) {
+    console.error('[cleanup] Error:', err.message);
+  }
+}
+
 function ensureDefaultAdmin() {
   const existing = getRow('SELECT id FROM users LIMIT 1');
   if (existing) return;
 
+  // En produccion nunca arrancamos con la clave por defecto conocida: exige ADMIN_PASSWORD.
+  if (IS_PRODUCTION && !process.env.ADMIN_PASSWORD) {
+    throw new Error(
+      'ADMIN_PASSWORD no esta definida. Configurala como variable de entorno antes de arrancar en produccion.'
+    );
+  }
+
+  // Si no hay ADMIN_PASSWORD, se genera una clave aleatoria (no un literal publico adivinable).
+  const generatedPassword = process.env.ADMIN_PASSWORD || crypto.randomBytes(9).toString('base64url');
   const now = nowIso();
-  const password = createPasswordHash(DEFAULT_ADMIN_PASSWORD);
+  const password = createPasswordHash(generatedPassword);
 
   runStatement(
     `
@@ -404,7 +496,11 @@ function ensureDefaultAdmin() {
 
   console.log('Usuario administrador inicial creado.');
   console.log(`Usuario: ${DEFAULT_ADMIN_USER}`);
-  console.log('Clave: definida por variable de entorno ADMIN_PASSWORD (o el valor por defecto).');
+  if (process.env.ADMIN_PASSWORD) {
+    console.log('Clave: definida por variable de entorno ADMIN_PASSWORD.');
+  } else {
+    console.log(`Clave inicial generada (guardala y cambiala desde el panel): ${generatedPassword}`);
+  }
   console.log('Cambia la clave desde el panel despues del primer acceso.');
 }
 
@@ -616,6 +712,7 @@ async function handleApi(req, res, url) {
   }
 
   if (req.method === 'POST' && pathname === '/api/consumer/withdrawals') {
+    checkRateLimit(`withdrawal:${getClientIp(req)}`, 5, 15 * 60 * 1000);
     const body = await readJsonBody(req);
     const request = createConsumerWithdrawalRequest(normalizeConsumerWithdrawalInput(body));
     sendJson(res, 201, { request });
@@ -684,6 +781,7 @@ async function handleApi(req, res, url) {
 
   if (req.method === 'POST' && pathname === '/api/contact/messages') {
     const ip = getClientIp(req);
+    checkRateLimit(`contact:${ip}`, 5, 15 * 60 * 1000);
     const body = await readJsonBody(req);
     const contactMessage = normalizeContactMessageInput(body);
     const messageId = saveContactMessage(contactMessage, ip);
@@ -702,6 +800,7 @@ async function handleApi(req, res, url) {
 
   if (req.method === 'POST' && pathname === '/api/transferencia/quote') {
     const ip = getClientIp(req);
+    checkRateLimit(`quote:${ip}`, 8, 15 * 60 * 1000);
     const body = await readJsonBody(req);
     const quote = normalizeTransferenciaQuoteInput(body);
     const quoteId = saveTransferenciaQuote(quote, ip, body);
@@ -754,6 +853,7 @@ async function handleApi(req, res, url) {
       const current = getAutoRow(autoId);
       if (!current) throw createHttpError(404, 'Vehiculo no encontrado.', true);
       runStatement('DELETE FROM autos WHERE id = ?', autoId);
+      deleteUploadedImagesForRow(current);
       sendJson(res, 200, { ok: true });
       return;
     }
@@ -799,6 +899,7 @@ async function handleApi(req, res, url) {
       const current = getPropertyRow(propertyId);
       if (!current) throw createHttpError(404, 'Propiedad no encontrada.', true);
       runStatement('DELETE FROM properties WHERE id = ?', propertyId);
+      deleteUploadedImagesForRow(current);
       sendJson(res, 200, { ok: true });
       return;
     }
@@ -806,6 +907,7 @@ async function handleApi(req, res, url) {
 
   if (req.method === 'POST' && pathname === '/api/analytics/pageview') {
     const ip = getClientIp(req);
+    checkRateLimit(`pv:${ip}`, 120, 60 * 1000);
     const body = await readJsonBody(req);
     const page = readNullableString(body.page) || '/';
     const referrer = readNullableString(body.referrer);
@@ -823,6 +925,7 @@ async function handleApi(req, res, url) {
 
   if (req.method === 'POST' && pathname === '/api/analytics/event') {
     const ip = getClientIp(req);
+    checkRateLimit(`ev:${ip}`, 240, 60 * 1000);
     const body = await readJsonBody(req);
     const eventName = readNullableString(body.event) || 'click';
     const element = readNullableString(body.element);
@@ -939,21 +1042,87 @@ async function serveStatic(req, res, pathname) {
   const ext = path.extname(filePath).toLowerCase();
   const contentType = MIME_TYPES[ext] || 'application/octet-stream';
 
-  res.writeHead(200, {
-    'Content-Length': stat.size,
-    'Content-Type': contentType,
+  const baseHeaders = {
     'X-Content-Type-Options': 'nosniff',
     'X-Frame-Options': 'SAMEORIGIN',
     'Referrer-Policy': 'strict-origin-when-cross-origin',
     ...(IS_PRODUCTION && { 'Strict-Transport-Security': 'max-age=31536000; includeSubDomains' })
-  });
+  };
 
-  if (req.method === 'HEAD') {
-    res.end();
+  // Assets versionados con ?v=... (cache-bust.js) se pueden cachear indefinidamente.
+  const isVersioned = /[?&]v=/.test(req.url || '');
+  const isHtml = ext === '.html';
+  const cacheControl = isHtml
+    ? 'no-cache'
+    : isVersioned
+      ? 'public, max-age=31536000, immutable'
+      : 'public, max-age=300, must-revalidate';
+
+  // Archivos grandes (imagenes) se sirven en streaming, con ETag/Cache-Control baratos
+  // derivados de mtime+size, sin cargarlos enteros en memoria.
+  if (!COMPRESSIBLE_EXT.has(ext) || stat.size > STATIC_CACHE_MAX_BYTES) {
+    const etag = `"${stat.size.toString(16)}-${Math.round(stat.mtimeMs).toString(16)}"`;
+    if (req.headers['if-none-match'] === etag) {
+      res.writeHead(304, { ETag: etag, 'Cache-Control': cacheControl });
+      return res.end();
+    }
+    res.writeHead(200, {
+      ...baseHeaders,
+      'Content-Length': stat.size,
+      'Content-Type': contentType,
+      ETag: etag,
+      'Cache-Control': cacheControl
+    });
+    if (req.method === 'HEAD') return res.end();
+    const stream = fs.createReadStream(filePath);
+    stream.on('error', () => {
+      if (!res.headersSent) res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' });
+      res.end();
+    });
+    res.on('close', () => stream.destroy());
+    stream.pipe(res);
     return;
   }
 
-  fs.createReadStream(filePath).pipe(res);
+  // Assets de texto (css/js/html/svg/json): cache en memoria + gzip precomputado + ETag por contenido.
+  const asset = getStaticAsset(filePath, stat);
+  if (req.headers['if-none-match'] === asset.etag) {
+    res.writeHead(304, { ETag: asset.etag, 'Cache-Control': cacheControl });
+    return res.end();
+  }
+
+  const acceptsGzip = /\bgzip\b/.test(req.headers['accept-encoding'] || '');
+  const useGzip = Boolean(asset.gzip) && acceptsGzip;
+  const payload = useGzip ? asset.gzip : asset.raw;
+
+  res.writeHead(200, {
+    ...baseHeaders,
+    'Content-Type': contentType,
+    'Content-Length': payload.length,
+    ...(useGzip && { 'Content-Encoding': 'gzip' }),
+    Vary: 'Accept-Encoding',
+    ETag: asset.etag,
+    'Cache-Control': cacheControl
+  });
+  if (req.method === 'HEAD') return res.end();
+  res.end(payload);
+}
+
+// Cache en memoria de assets de texto comprimidos. Se invalida por mtime+size.
+const COMPRESSIBLE_EXT = new Set(['.html', '.css', '.js', '.json', '.svg', '.xml', '.webmanifest', '.txt']);
+const STATIC_CACHE_MAX_BYTES = 2 * 1024 * 1024; // no cachear en RAM archivos de texto enormes
+const staticCache = new Map(); // filePath -> { mtimeMs, size, etag, raw, gzip }
+
+function getStaticAsset(filePath, stat) {
+  const cached = staticCache.get(filePath);
+  if (cached && cached.mtimeMs === stat.mtimeMs && cached.size === stat.size) return cached;
+
+  const raw = fs.readFileSync(filePath);
+  const etag = `"${crypto.createHash('sha1').update(raw).digest('base64url')}"`;
+  const gzip = zlib.gzipSync(raw, { level: 6 });
+  const entry = { mtimeMs: stat.mtimeMs, size: stat.size, etag, raw, gzip };
+  staticCache.set(filePath, entry);
+  return entry;
 }
 
 function redirectCleanUrl(req, res, cleanPath) {
@@ -963,11 +1132,46 @@ function redirectCleanUrl(req, res, cleanPath) {
   res.end();
 }
 
+// Carpetas y archivos que NUNCA deben servirse por HTTP aunque vivan dentro de ROOT_DIR.
+const DENY_TOP_SEGMENTS = new Set([
+  'data', 'node_modules', '.git', '.claude', '_pgbackup', '_pginfo', 'scripts'
+]);
+const DENY_EXACT_FILES = new Set([
+  'server.js', '.env', 'package.json', 'package-lock.json', '.gitignore',
+  '.htaccess', '.editorconfig', 'gmail-env-hostinger.txt', 'pinegrow.json',
+  'localhost-3001.err.log', 'localhost-3001.out.log', 'readme.md'
+]);
+// Extensiones de codigo/artefactos internos que no son assets publicos.
+const DENY_EXTENSIONS = new Set(['.js', '.json', '.db', '.db-shm', '.db-wal', '.log', '.md', '.bat', '.sh']);
+// Excepcion: los assets JS del sitio viven bajo /js y si deben servirse.
+const ALLOWED_SCRIPT_PREFIXES = ['js/'];
+
 function resolvePublicFile(requestPath) {
-  const decodedPath = decodeURIComponent(requestPath);
+  let decodedPath;
+  try {
+    decodedPath = decodeURIComponent(requestPath);
+  } catch {
+    return null; // %XX malformado
+  }
   const normalizedPath = path.normalize(decodedPath).replace(/^(\.\.(\/|\\|$))+/, '');
   const candidate = path.resolve(ROOT_DIR, `.${path.sep}${normalizedPath}`);
-  if (!candidate.startsWith(ROOT_DIR)) return null;
+  // Bloquea escape de ROOT_DIR (chequea separador para que /root-malicioso no matchee /root)
+  if (candidate !== ROOT_DIR && !candidate.startsWith(ROOT_DIR + path.sep)) return null;
+
+  const segments = path.relative(ROOT_DIR, candidate).split(path.sep).filter(Boolean);
+  if (!segments.length) return null;
+
+  const relPosix = segments.join('/').toLowerCase();
+  // Bloquea cualquier dotfile/dotdir (.env, .git, .htaccess, etc.)
+  if (segments.some(s => s.startsWith('.'))) return null;
+  // Bloquea carpetas internas de primer nivel (data/, .git/, scripts/, etc.)
+  if (DENY_TOP_SEGMENTS.has(segments[0].toLowerCase())) return null;
+  // Bloquea archivos sensibles exactos en la raiz
+  if (segments.length === 1 && DENY_EXACT_FILES.has(segments[0].toLowerCase())) return null;
+  // Bloquea extensiones de codigo salvo los scripts publicos bajo /js
+  const ext = path.extname(candidate).toLowerCase();
+  if (DENY_EXTENSIONS.has(ext) && !ALLOWED_SCRIPT_PREFIXES.some(p => relPosix.startsWith(p))) return null;
+
   return candidate;
 }
 function listAutos() {
@@ -1632,15 +1836,17 @@ function parseCookies(header) {
 }
 
 function setCookie(res, name, value, options) {
-  const cookie = [
+  const parts = [
     `${name}=${encodeURIComponent(value)}`,
     'HttpOnly',
     `Max-Age=${options.maxAge}`,
     `Path=${options.path || '/'}`,
     `SameSite=${options.sameSite || 'Lax'}`
-  ].join('; ');
+  ];
+  // El flag Secure faltaba: la cookie de sesion viajaba sin el aunque el handler lo pidiera.
+  if (options.secure) parts.push('Secure');
 
-  appendSetCookie(res, cookie);
+  appendSetCookie(res, parts.join('; '));
 }
 
 function clearCookie(res, name) {
@@ -2016,37 +2222,63 @@ function resolveImageValue(value, folderName, fallback) {
   return fallback || null;
 }
 
+// Solo tipos raster seguros. SVG queda excluido a proposito: puede contener <script> y
+// se ejecutaria como HTML al abrirse directo en el navegador (XSS almacenado).
+const ALLOWED_IMAGE_MIME_TYPES = {
+  'image/jpeg': '.jpg',
+  'image/png': '.png',
+  'image/gif': '.gif',
+  'image/webp': '.webp'
+};
+const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
+
 function saveDataUrlImage(folderName, originalName, dataUrl) {
-  const match = dataUrl.match(/^data:([^;]+);base64,(.+)$/);
+  const match = typeof dataUrl === 'string' && dataUrl.match(/^data:([^;]+);base64,(.+)$/);
   if (!match) {
     throw createHttpError(400, 'Una imagen no tiene un formato valido.', true);
   }
 
-  const mimeType = match[1];
-  const base64 = match[2];
-  const extension = getImageExtension(mimeType, originalName);
-  const safeBaseName = slugify(path.parse(originalName || 'imagen').name || 'imagen');
+  const mimeType = match[1].toLowerCase();
+  // La extension la decide el MIME validado, nunca el nombre que manda el cliente.
+  const extension = ALLOWED_IMAGE_MIME_TYPES[mimeType];
+  if (!extension) {
+    throw createHttpError(400, 'Tipo de imagen no permitido. Usa JPG, PNG, GIF o WEBP.', true);
+  }
+
+  const buffer = Buffer.from(match[2], 'base64');
+  if (buffer.length === 0) {
+    throw createHttpError(400, 'Una imagen esta vacia o corrupta.', true);
+  }
+  if (buffer.length > MAX_IMAGE_BYTES) {
+    throw createHttpError(413, 'La imagen es demasiado grande (maximo 8 MB).', true);
+  }
+
+  const safeBaseName = slugify(path.parse(originalName || 'imagen').name || 'imagen') || 'imagen';
   const fileName = `${Date.now()}-${crypto.randomUUID()}-${safeBaseName}${extension}`;
   const targetDir = path.join(UPLOADS_DIR, folderName);
   ensureDir(targetDir);
 
-  fs.writeFileSync(path.join(targetDir, fileName), Buffer.from(base64, 'base64'));
+  fs.writeFileSync(path.join(targetDir, fileName), buffer);
   return path.posix.join('uploads', folderName, fileName);
 }
 
-function getImageExtension(mimeType, originalName) {
-  const byName = path.extname(originalName || '').toLowerCase();
-  if (byName) return byName;
+// Borra del disco las imagenes subidas (bajo uploads/) que referencia una fila de auto/inmueble.
+// No toca imagenes semilla que viven en img/. Tolerante a errores (no rompe el flujo).
+function deleteUploadedImagesForRow(row) {
+  if (!row) return;
+  const refs = new Set();
+  if (row.cover_image) refs.add(row.cover_image);
+  for (const g of parseJsonArray(row.gallery_json)) refs.add(g);
 
-  const map = {
-    'image/gif': '.gif',
-    'image/jpeg': '.jpg',
-    'image/png': '.png',
-    'image/svg+xml': '.svg',
-    'image/webp': '.webp'
-  };
-
-  return map[mimeType] || '.png';
+  for (const ref of refs) {
+    if (typeof ref !== 'string') continue;
+    const rel = ref.replace(/^\/+/, '');
+    if (!rel.startsWith('uploads/')) continue; // solo archivos que subimos nosotros
+    const abs = path.resolve(ROOT_DIR, rel);
+    // Defensa: asegurarse de que sigue dentro de uploads/
+    if (!abs.startsWith(UPLOADS_DIR + path.sep)) continue;
+    try { fs.unlinkSync(abs); } catch {}
+  }
 }
 
 function slugify(value) {
@@ -2057,9 +2289,18 @@ function slugify(value) {
     .replace(/^-+|-+$/g, '')
     .toLowerCase();
 }
+function isValidIp(value) {
+  if (typeof value !== 'string' || value.length > 45) return false;
+  // IPv4 simple o IPv6 (hex + dos puntos); suficiente para no guardar basura arbitraria.
+  return /^(\d{1,3}\.){3}\d{1,3}$/.test(value) || /^[0-9a-fA-F:.]+$/.test(value);
+}
+
 function getClientIp(req) {
   const forwarded = req.headers['x-forwarded-for'];
-  if (forwarded) return forwarded.split(',')[0].trim();
+  if (forwarded) {
+    const first = String(forwarded).split(',')[0].trim();
+    if (isValidIp(first)) return first;
+  }
   return req.socket.remoteAddress || null;
 }
 
@@ -2114,7 +2355,7 @@ async function getGeoForIp(ip) {
       'proxy',
       'hosting'
     ].join(',');
-    const res = await fetch(`http://ip-api.com/json/${encodeURIComponent(ip)}?fields=${fields}&lang=es`);
+    const res = await fetch(`http://ip-api.com/json/${encodeURIComponent(ip)}?fields=${fields}&lang=es`, { signal: AbortSignal.timeout(3000) });
     const data = await res.json();
     if (data.status && data.status !== 'success') return empty;
 
@@ -2164,7 +2405,7 @@ async function getGoogleReviews() {
       `&key=${encodeURIComponent(GOOGLE_PLACES_API_KEY)}` +
       `&languageCode=es`;
 
-    const placesRes = await fetch(url);
+    const placesRes = await fetch(url, { signal: AbortSignal.timeout(5000) });
     const placesData = await placesRes.json().catch(() => ({}));
 
     if (!placesRes.ok) {
@@ -2255,11 +2496,17 @@ async function getGmailAccessToken() {
         client_secret: GMAIL_CLIENT_SECRET,
         refresh_token: GMAIL_REFRESH_TOKEN,
         grant_type: 'refresh_token'
-      })
+      }),
+      signal: AbortSignal.timeout(8000)
     });
     const data = await res.json();
+    if (!data.access_token) {
+      // Registrar la causa real (ej. invalid_grant = refresh token revocado) para diagnosticar.
+      console.error('[Gmail] No se obtuvo access token:', data.error || 'desconocido', data.error_description || '');
+    }
     return data.access_token || null;
-  } catch {
+  } catch (err) {
+    console.error('[Gmail] Error obteniendo access token:', err.message);
     return null;
   }
 }
@@ -2303,7 +2550,8 @@ async function sendGmailNotification(subject, htmlBody, options = {}) {
     const res = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages/send', {
       method: 'POST',
       headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ raw })
+      body: JSON.stringify({ raw }),
+      signal: AbortSignal.timeout(10000)
     });
     if (res.ok) {
       console.log(`[Gmail] Email de ${options.logLabel || 'notificacion'} enviado OK.`);
@@ -2401,12 +2649,12 @@ function buildTransferenciaQuoteEmailHtml(quote, ip, rawBody, quoteId, geo = {})
   ];
 
   const renderRows = rows => rows.map(([label, value]) =>
-    `<tr><td style="padding:7px 12px;border:1px solid #ddd;background:#f5f7fa;font-weight:600;white-space:nowrap">${label}</td><td style="padding:7px 12px;border:1px solid #ddd">${value || '—'}</td></tr>`
+    `<tr><td style="padding:7px 12px;border:1px solid #ddd;background:#f5f7fa;font-weight:600;white-space:nowrap">${escapeHtml(label)}</td><td style="padding:7px 12px;border:1px solid #ddd">${value ? escapeHtml(value) : '—'}</td></tr>`
   ).join('');
 
   const notesHtml = [quote.registryNote, quote.selladoNote]
     .filter(Boolean)
-    .map(n => `<p style="margin:6px 0;padding:8px 12px;background:#fff3cd;border-left:4px solid #ffc107;border-radius:3px">📌 ${n}</p>`)
+    .map(n => `<p style="margin:6px 0;padding:8px 12px;background:#fff3cd;border-left:4px solid #ffc107;border-radius:3px">📌 ${escapeHtml(n)}</p>`)
     .join('');
 
   return `<!DOCTYPE html><html><body style="font-family:Arial,sans-serif;color:#222;max-width:640px;margin:0 auto">
@@ -2448,14 +2696,25 @@ function nowIso() {
   return new Date().toISOString();
 }
 
+// Cache de prepared statements: evita re-parsear/compilar el mismo SQL en cada request
+// (el conjunto de queries del archivo es fijo y acotado). Declarado arriba por uso en arranque.
+function prepareCached(sql) {
+  let stmt = statementCache.get(sql);
+  if (!stmt) {
+    stmt = db.prepare(sql);
+    statementCache.set(sql, stmt);
+  }
+  return stmt;
+}
+
 function getRow(sql, ...params) {
-  return db.prepare(sql).get(...params);
+  return prepareCached(sql).get(...params);
 }
 
 function allRows(sql, ...params) {
-  return db.prepare(sql).all(...params);
+  return prepareCached(sql).all(...params);
 }
 
 function runStatement(sql, ...params) {
-  return db.prepare(sql).run(...params);
+  return prepareCached(sql).run(...params);
 }
