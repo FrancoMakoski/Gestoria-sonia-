@@ -3,10 +3,43 @@
   AddOutputFilterByType DEFLATE text/html text/plain text/css application/javascript application/json application/xml text/xml image/svg+xml
 </IfModule>
 
+# No listar el contenido de las carpetas
+Options -Indexes
+
+# ---------------------------------------------------------------------------
+# BLOQUEO DE ARCHIVOS SENSIBLES
+# En produccion los estaticos los sirve el servidor/CDN de Hostinger, no Node,
+# asi que el bloqueo tiene que estar tambien aca (server.js lo hace por su lado).
+# NO bloquea js/*.js: solo el server.js de la raiz.
+# ---------------------------------------------------------------------------
+<FilesMatch "^(\.env.*|\.htaccess|\.gitignore|\.editorconfig|server\.js|package\.json|package-lock\.json|pinegrow\.json|gmail-env-hostinger\.txt)$">
+  <IfModule mod_authz_core.c>
+    Require all denied
+  </IfModule>
+  <IfModule !mod_authz_core.c>
+    Order allow,deny
+    Deny from all
+  </IfModule>
+</FilesMatch>
+
+<FilesMatch "\.(db|db-shm|db-wal|log|md|bat|sqlite|sqlite3)$">
+  <IfModule mod_authz_core.c>
+    Require all denied
+  </IfModule>
+  <IfModule !mod_authz_core.c>
+    Order allow,deny
+    Deny from all
+  </IfModule>
+</FilesMatch>
+
 # URLs limpias: /pagina carga pagina.html y /pagina.html redirige a /pagina
 Options -MultiViews
 DirectoryIndex index.html
 RewriteEngine On
+
+# Bloqueo por ruta (carpetas internas y dotfiles). Va primero que todo lo demas.
+RewriteRule ^(data|scripts|_pgbackup|_pginfo|node_modules|\.git|\.claude)(/|$) - [F,L]
+RewriteRule (^|/)\. - [F,L]
 
 RewriteCond %{THE_REQUEST} \s/+index\.html[\s?] [NC]
 RewriteRule ^index\.html$ / [R=301,L]
