@@ -38,6 +38,7 @@ document.addEventListener('DOMContentLoaded', () => {
   initAutoCatalogControls();
   bindEvents();
   elements.inbox = initInbox();
+  elements.dailyReport = initDailyReport();
   restoreSession();
   initRendimientoTab();
   initInfoTabControls();
@@ -324,6 +325,7 @@ async function restoreSession() {
 function showLogin() {
   state.user = null;
   elements.inbox.clear();
+  elements.dailyReport.clear();
   elements.loginView.hidden = false;
   elements.dashboardView.hidden = true;
 }
@@ -332,7 +334,7 @@ function showDashboard() {
   elements.loginView.hidden = true;
   elements.dashboardView.hidden = false;
   elements.currentUser.textContent = state.user ? state.user.username : '';
-  activateTab('consultas');
+  activateTab(location.hash === '#informe' ? 'informe' : 'consultas');
 }
 
 async function refreshData() {
@@ -889,8 +891,9 @@ function activateTab(tabName, reset = false) {
   });
 
   document.body.classList.toggle('cp-mode', tabName === 'rendimiento');
-  document.getElementById('stats-grid').hidden = tabName === 'consultas';
+  document.getElementById('stats-grid').hidden = ['consultas', 'informe'].includes(tabName);
   if (tabName === 'consultas') elements.inbox.load();
+  if (tabName === 'informe') elements.dailyReport.load();
 
   if (reset && tabName === 'autos') resetAutoForm();
   if (reset && tabName === 'inmuebles') resetPropertyForm();
@@ -968,6 +971,15 @@ function showToast(message, isError = false) {
   }, 3600);
 }
 
+const NETWORKS = { instagram: 'Instagram', tiktok: 'TikTok', facebook: 'Facebook', google: 'Google' };
+const TOPICS = {
+  transferencias: 'Transferencias', seguros: 'Seguros', inmuebles: 'Inmuebles',
+  gestoria: 'Gestoría', asesoramiento: 'Asesoramiento'
+};
+const CAMPAIGNS = Object.fromEntries(Object.entries(NETWORKS).flatMap(([network, name]) =>
+  Object.entries(TOPICS).map(([topic, label]) => [network + '_' + topic, name + ' · ' + label])
+));
+
 // ── Consultas y seguimiento ───────────────────────────────
 function initInbox() {
   const el = key => document.getElementById('inbox-' + key);
@@ -1019,12 +1031,9 @@ function initInbox() {
     renderOrigins('whatsapp', whatsappBySource, {
       insurance: 'Seguros', transfer: 'Transferencias', general: 'Contacto general'
     }, 'No se registraron clics en WhatsApp en este período.');
-    renderOrigins('campaigns', campaigns, {
-      instagram_transferencias: 'Instagram · Transferencias',
-      google_transferencias: 'Google · Transferencias',
-      instagram_seguros: 'Instagram · Seguros',
-      google_seguros: 'Google · Seguros'
-    }, 'Todavía no se registraron visitas desde los enlaces de campaña.');
+    const active = Object.entries(CAMPAIGNS).filter(([key]) => campaigns[key] > 0);
+    renderOrigins('campaigns', campaigns, Object.fromEntries(active),
+      'Todavía no se registraron visitas desde los enlaces de campaña.');
     el('summary').hidden = false;
   }
 
@@ -1206,6 +1215,269 @@ function initInbox() {
     el('summary').hidden = true;
     el('count').textContent = '';
     el('pages').hidden = true;
+  }
+  return { load, clear };
+}
+
+// ── Informe diario ────────────────────────────────────────
+function initDailyReport() {
+  const el = key => document.getElementById('daily-' + key);
+  const endpoint = '/api/admin/daily-report';
+  const date = el('date');
+  const dialog = el('dialog');
+  const editor = el('editor');
+  const links = el('links');
+  const destinations = {
+    transferencias: 'cotizar-transferencia', seguros: 'cotizar-seguro', inmuebles: 'gestoria-inmobiliaria',
+    gestoria: '/#servicios', asesoramiento: 'agendar-cita'
+  };
+  function updateLink() {
+    const network = field(links, 'network').value;
+    const topic = field(links, 'topic').value;
+    const url = new URL(destinations[topic], 'https://gestoriasonia.ar/');
+    url.search = new URLSearchParams({
+      utm_source: network, utm_medium: network === 'google' ? 'organic' : 'organic_social', utm_campaign: topic
+    });
+    field(links, 'link').value = url.href;
+    el('link-status').textContent = '';
+  }
+  updateLink();
+  links.addEventListener('change', updateLink);
+  links.addEventListener('submit', async event => {
+    event.preventDefault();
+    const link = field(links, 'link');
+    try {
+      await navigator.clipboard.writeText(link.value);
+      el('link-status').textContent = 'Enlace copiado para la publicación.';
+    } catch {
+      link.select();
+      el('link-status').textContent = 'Copiá el enlace seleccionado.';
+    }
+  });
+  const socialFields = {
+    views: 'Visualizaciones', reach: 'Alcance', interactions: 'Interacciones',
+    followers: 'Seguidores al cierre', messages: 'Mensajes recibidos'
+  };
+  const localDay = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Argentina/Cordoba' });
+  const displayDate = iso => iso.split('-').reverse().join('/');
+  const count = value => value == null ? '—' : value.toLocaleString('es-AR');
+  const labelWords = {
+    whatsapp: 'WhatsApp', tiktok: 'TikTok', facebook: 'Facebook', instagram: 'Instagram',
+    google: 'Google', calendly: 'Calendly', gestoria: 'gestoría', vehiculo: 'vehículo',
+    menu: 'menú', boton: 'botón', guia: 'guía', movil: 'móvil', cotizacion: 'cotización',
+    cedula: 'cédula', titulo: 'título', tramites: 'trámites', mas: 'más', ubicacion: 'ubicación',
+    telefono: 'teléfono', resena: 'reseña', resenas: 'reseñas', galeria: 'galería'
+  };
+  function readableSlug(value) {
+    const text = value.replace(/^\//, '').split('-').map(word =>
+      Object.hasOwn(labelWords, word) ? labelWords[word] : word).join(' ');
+    return text.charAt(0).toUpperCase() + text.slice(1);
+  }
+  let sequence = 0;
+  let selected = null;
+  let loadedDate = '';
+
+  function node(tag, label) {
+    const item = document.createElement(tag);
+    if (label != null) item.textContent = label;
+    return item;
+  }
+
+  function breakdown(labels, values) {
+    return Object.entries(labels).map(([field, label]) => {
+      const row = node('div');
+      row.append(node('dt', label), node('dd', count(values[field])));
+      return row;
+    });
+  }
+
+  function renderSocial(row) {
+    const card = node('section');
+    const title = node('h4', NETWORKS[row.network]);
+    const source = row.source === 'api' ? 'Automático' : row.source === 'manual' ? 'Carga manual' : 'Sin datos';
+    const values = node('dl');
+    values.append(...breakdown(socialFields, row));
+    title.append(node('small', source));
+    card.append(title, values);
+    if (row.source !== 'api') {
+      const action = node('button', row.source ? 'Editar datos' : 'Cargar datos');
+      action.type = 'button';
+      action.className = 'btn btn-secondary';
+      action.setAttribute('aria-haspopup', 'dialog');
+      action.setAttribute('aria-label', action.textContent + ' de ' + NETWORKS[row.network]);
+      action.dataset.network = row.network;
+      action.addEventListener('click', () => openEditor(row));
+      card.append(action);
+    }
+    return card;
+  }
+
+  function renderCampaign(row) {
+    const card = node('section');
+    const fields = { entries: 'Entradas', whatsapp: 'Clics en WhatsApp', inquiries: 'Consultas', hired: 'Contrataciones' };
+    const values = node('dl');
+    values.append(...breakdown(fields, row));
+    card.append(node('h4', CAMPAIGNS[row.campaign] || 'Sin campaña'), values);
+    return card;
+  }
+
+  function render(data) {
+    loadedDate = date.value = data.date;
+    date.max = data.today;
+    date.min = data.minDate;
+    let status = displayDate(data.date) + (data.partial ? ' · Día en curso' : ' · Día cerrado');
+    if (data.date <= data.trackingSince) {
+      status += ' · La medición ampliada empezó el ' + displayDate(data.trackingSince) + '. Los datos pueden estar incompletos.';
+    }
+    el('status').textContent = status;
+    el('message').textContent = data.message;
+    const deliveryInfo = {
+      disabled: 'Envío automático desactivado. Podés copiar el resumen.',
+      accepted: 'Telegram aceptó el parte de ese día. Las correcciones posteriores se ven solo en el panel.',
+      unknown: 'No se pudo confirmar el envío. Revisá el grupo antes de compartir.',
+      pending: 'Envío sin confirmar. Revisá el recibo antes de compartir.',
+      failed: 'Telegram rechazó el envío. Revisá la configuración del grupo.',
+      unsent: data.partial ? 'El informe del día se prepara mañana a las 8.' : 'Sin envío registrado para ese día.'
+    };
+    el('delivery').textContent = deliveryInfo[data.delivery] || '';
+    el('copy-status').textContent = '';
+    el('metrics').replaceChildren(...breakdown({
+      views: 'Páginas vistas', clicks: 'Clics', whatsapp: 'Clics en WhatsApp', bookings: 'Reservas',
+      contacts: 'Contactos', quotes: 'Cotizaciones', hired: 'Contrataciones', pending: 'Pendientes'
+    }, data.metrics));
+    el('failed').hidden = !(data.metrics.failed || data.metrics.unconfirmed);
+    el('failed').textContent = 'Avisos de consulta · ' + count(data.metrics.failed) + ' fallidos y ' +
+      count(data.metrics.unconfirmed) + ' sin confirmar. Revisá la bandeja antes de reenviar.';
+    el('social').replaceChildren(...data.social.map(renderSocial));
+    el('campaigns').replaceChildren(...(data.campaigns.length ? data.campaigns.map(renderCampaign) :
+      [node('p', 'No se registró actividad con enlaces de campaña ese día.')]));
+    const rows = data.buttons.map(({ page, element, total }) => {
+      const tr = node('tr');
+      tr.append(node('td', page === '/' ? 'Inicio' : readableSlug(page)), node('td', readableSlug(element)), node('td', count(total)));
+      return tr;
+    });
+    if (!rows.length) {
+      const empty = node('td', 'No se registraron clics ese día.');
+      empty.colSpan = 3;
+      rows.push(node('tr'));
+      rows[0].append(empty);
+    }
+    el('buttons').replaceChildren(...rows);
+    el('content').hidden = false;
+  }
+
+  async function load(day = '') {
+    const request = ++sequence;
+    el('content').hidden = true;
+    date.value = day;
+    el('status').textContent = 'Cargando informe…';
+    try {
+      const query = day ? '?date=' + encodeURIComponent(day) : '';
+      const data = await api(endpoint + query, { signal: AbortSignal.timeout(15000) });
+      if (request === sequence) render(data);
+    } catch (error) {
+      if (request !== sequence) return;
+      el('status').textContent = error.name === 'Error' ? error.message :
+        'No se pudo cargar el informe. Revisá la conexión y volvé a elegir la fecha.';
+    }
+  }
+
+  el('period').addEventListener('submit', event => { event.preventDefault(); load(date.value); });
+  el('yesterday').addEventListener('click', () => load());
+  el('today').addEventListener('click', () => load(localDay.format(new Date())));
+  date.addEventListener('input', () => {
+    sequence++;
+    el('content').hidden = true;
+    el('status').textContent = 'Elegí «Ver informe» para consultar esa fecha.';
+  });
+  el('copy').addEventListener('click', async () => {
+    const request = sequence;
+    const message = el('message');
+    try {
+      await navigator.clipboard.writeText(message.textContent);
+      if (request === sequence) el('copy-status').textContent = 'Texto copiado. Ya podés pegarlo en el grupo.';
+    } catch {
+      if (request !== sequence) return;
+      message.focus();
+      window.getSelection()?.selectAllChildren(message);
+      el('copy-status').textContent = 'El navegador bloqueó la copia. Usá la opción Copiar sobre el texto seleccionado.';
+    }
+  });
+
+  for (const [key, name] of Object.entries(socialFields)) {
+    const label = node('label', name);
+    const input = node('input');
+    Object.assign(input, { name: key, type: 'number', min: '0', max: '2147483647', step: '1', inputMode: 'numeric' });
+    label.append(input);
+    el('inputs').append(label);
+  }
+
+  function setSaving(busy) {
+    for (const control of editor.elements) control.disabled = busy;
+  }
+
+  function openEditor(row) {
+    selected = row;
+    el('editor-title').textContent = NETWORKS[row.network] + ' · ' + displayDate(loadedDate);
+    for (const key of Object.keys(socialFields)) field(editor, key).value = row[key] ?? '';
+    dialog.showModal();
+    field(editor, 'views').focus();
+  }
+
+  function closeEditor() {
+    selected = null;
+    dialog.close();
+    editor.reset();
+    setSaving(false);
+    el('editor-title').textContent = '';
+    el('feedback').textContent = '';
+    el('save').textContent = 'Guardar';
+  }
+
+  editor.addEventListener('input', () => {
+    const empty = Object.keys(socialFields).every(key => !field(editor, key).value);
+    const clearing = empty && selected?.source === 'manual';
+    el('feedback').textContent = clearing ? 'Vas a quitar todos los datos de esta red para ese día.' : '';
+    el('save').textContent = clearing ? 'Quitar datos' : 'Guardar';
+  });
+  el('cancel').addEventListener('click', closeEditor);
+  dialog.addEventListener('cancel', event => { event.preventDefault(); if (!el('save').disabled) closeEditor(); });
+  editor.addEventListener('submit', async event => {
+    event.preventDefault();
+    if (!selected || el('save').disabled) return;
+    const request = ++sequence;
+    const body = { date: loadedDate, network: selected.network, version: selected.version };
+    for (const key of Object.keys(socialFields)) {
+      const input = field(editor, key);
+      body[key] = input.value === '' ? null : input.valueAsNumber;
+    }
+    setSaving(true);
+    el('feedback').textContent = 'Guardando…';
+    try {
+      const data = await api(endpoint + '/social', {
+        method: 'PUT', body: JSON.stringify(body), signal: AbortSignal.timeout(15000)
+      });
+      if (request !== sequence) return;
+      render(data);
+      closeEditor();
+      el('social').querySelector('[data-network="' + body.network + '"]')?.focus();
+      showToast('Se actualizó el informe.');
+    } catch (error) {
+      if (request !== sequence) return;
+      setSaving(false);
+      el('feedback').textContent = error.name === 'Error' ? error.message :
+        'No se pudo confirmar el cambio. Volvé a consultar el día antes de repetir la carga.';
+    }
+  });
+
+  function clear() {
+    sequence++;
+    closeEditor();
+    loadedDate = date.value = date.min = date.max = '';
+    el('content').hidden = true;
+    for (const key of ['status', 'copy-status', 'delivery', 'message', 'metrics', 'failed', 'social', 'campaigns', 'buttons']) {
+      el(key).replaceChildren();
+    }
   }
   return { load, clear };
 }

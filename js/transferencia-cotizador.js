@@ -10,14 +10,17 @@ document.addEventListener('DOMContentLoaded', () => {
   const status = byId('transferencia-form-status');
   const price = byId('transfer-price');
   const whatsapp = byId('client-whatsapp');
-  const seller = byId('transfer-age');
-  const buyer = byId('buyer-signature-range');
-  const signature = byId('buyer-signature-date');
+  const mode = byId('registry-mode');
+  if (!calculator || !mode || !result) return;
+  const registryValue = byId('registry-value');
+  const acaraValue = byId('acara-value');
+  const valuations = byId('transfer-valuations');
+  const review = byId('transfer-review');
   const residence = form.elements.misionesResidence;
   const vehicle = form.elements.vehicleType;
 
-  function parsePrice() {
-    const raw = price.value.trim();
+  function parsePrice(field) {
+    const raw = field.value.trim();
     if (!/^(?:\d{1,12}|\d{1,3}(?:\.\d{3}){1,3})$/.test(raw)) return 0;
     return Number(raw.replaceAll('.', ''));
   }
@@ -37,48 +40,61 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     const local = residence.value === 'si';
     byId('other-province-note').hidden = local;
-    submitButton.textContent = local ? 'Cotizar y enviar consulta' : 'Enviar consulta';
-    price.setCustomValidity(price.value && !parsePrice()
-      ? 'Ingresá el precio en pesos enteros, por ejemplo 15.000.000.' : '');
+    byId('misiones-options').hidden = !local;
+    mode.disabled = !local;
+    let validAmounts = true;
+    for (const field of [price, registryValue, acaraValue]) {
+      field.disabled = field !== price && !local;
+      const bad = !field.disabled && field.value !== '' && !parsePrice(field);
+      if (bad) validAmounts = false;
+      field.setCustomValidity(bad ? 'Ingresá pesos enteros, por ejemplo 15.000.000.' : '');
+    }
     whatsapp.setCustomValidity(whatsapp.value && !validPhone()
       ? 'Ingresá 10 dígitos con código de área, sin 0 ni 15, o el número completo con + y código de país.' : '');
 
-    const needsDate = buyer.value === 'gt15';
-    byId('buyer-signature-date-group').hidden = !needsDate;
-    signature.disabled = !needsDate;
-    signature.required = needsDate;
-    signature.setCustomValidity('');
-    if (!needsDate || !calculator) return;
-
-    const today = calculator.todayInMisiones();
-    signature.max = calculator.formatDateKey(today);
-    const date = new Date(signature.value + 'T00:00:00');
-    const help = byId('buyer-signature-date-help');
-    help.textContent = 'Para estimar los días hábiles contamos de lunes a viernes, sin descontar feriados.';
-    if (!signature.value) return;
-    if (Number.isNaN(date.getTime()) || calculator.formatDateKey(date) !== signature.value ||
-        date > today || date.getFullYear() < 1900) {
-      signature.setCustomValidity('Ingresá una fecha válida de firma, hasta el día de hoy.');
-      return;
+    const today = calculator.formatDateKey(calculator.todayInMisiones());
+    const sellerSignatureDate = signatureValue('seller', today);
+    const buyerSignatureDate = signatureValue('buyer', today);
+    let quote;
+    if (validAmounts && parsePrice(price) && sellerSignatureDate && buyerSignatureDate) {
+      quote = calculator.calculateWebQuote({
+        quoteVersion: 2,
+        price: parsePrice(price),
+        typeLabel: vehicle.value === 'moto' ? 'Moto' : 'Auto',
+        misionesResident: local,
+        registryMode: local ? mode.value : 'ordinary',
+        registryValue: local && registryValue.value ? parsePrice(registryValue) : null,
+        acaraValue: local && acaraValue.value ? parsePrice(acaraValue) : null,
+        sellerSignatureDate, buyerSignatureDate, calculationDate: today,
+        clientWhatsapp: whatsapp.value.trim()
+      });
     }
-    const days = calculator.contarDiasHabiles(date, today, new Set());
-    if (days <= 15) {
-      signature.setCustomValidity('Revisá la fecha o elegí «Hasta 15 días hábiles».');
-    }
-    help.textContent = 'Pasaron ' + days + ' días hábiles aprox., sin descontar feriados.';
+    const manual = quote && !quote.includeBreakdown;
+    review.hidden = !local || !manual;
+    review.textContent = review.hidden ? '' : quote.disclaimer;
+    submitButton.textContent = local && !manual ? 'Cotizar y enviar consulta' : 'Enviar consulta';
+    return quote;
   }
 
-  function buildQuote() {
-    return calculator.calculateWebQuote({
-      price: parsePrice(),
-      typeLabel: vehicle.value === 'moto' ? 'Moto' : 'Auto',
-      includeBreakdown: residence.value === 'si',
-      sellerAgeKey: seller.value,
-      buyerSignatureRange: buyer.value,
-      buyerSignatureDate: signature.value,
-      calculationDate: calculator.formatDateKey(calculator.todayInMisiones()),
-      clientWhatsapp: whatsapp.value.trim()
-    });
+  function signatureValue(party, today) {
+    const key = party + '-signature';
+    const selection = byId(key).value;
+    const field = byId(key + '-date');
+    const active = selection === 'signed';
+    byId(key + '-date-group').hidden = !active;
+    field.disabled = !active;
+    field.required = active;
+    field.setCustomValidity('');
+    if (!active) return selection;
+    field.max = today;
+    if (!field.value) return '';
+    const date = new Date(field.value + 'T00:00:00');
+    if (Number.isNaN(date.getTime()) || calculator.formatDateKey(date) !== field.value ||
+        field.value > today || date.getFullYear() < 1900) {
+      field.setCustomValidity('Ingresá una fecha válida de firma, hasta el día de hoy.');
+      return '';
+    }
+    return field.value;
   }
 
   function newRequestId() {
@@ -109,10 +125,12 @@ document.addEventListener('DOMContentLoaded', () => {
   form.addEventListener('submit', async event => {
     event.preventDefault();
     if (byId('transferencia-fields').disabled) return;
-    updateForm();
-    if (!form.reportValidity()) return;
     try {
-      const quote = buildQuote();
+      const quote = updateForm();
+      if (!registryValue.disabled && [registryValue, acaraValue].some(f => f.validity?.customError)) {
+        valuations.open = true;
+      }
+      if (!form.reportValidity() || !quote) return;
       const previous = result.previousQuote();
       const unchanged = previous && Object.keys(quote).every(key => previous[key] === quote[key]);
       quote.requestId = unchanged ? previous.requestId : newRequestId();

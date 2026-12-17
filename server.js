@@ -5,6 +5,16 @@ const crypto = require('node:crypto');
 const zlib = require('node:zlib');
 const { URL } = require('node:url');
 const { DatabaseSync } = require('node:sqlite');
+const { campaignOf } = require('./private/campaigns');
+const { isButton } = require('./js/buttons');
+const publicPages = new Set(fs.readdirSync(__dirname)
+  .filter(name => /^[a-z0-9-]+\.html$/.test(name) && name !== 'admin.html')
+  .map(name => '/' + name.slice(0, -5)));
+function analyticsPage(value) {
+  const page = readString(value).split(/[?#]/)[0].replace(/\/$|\.html$/, '');
+  if (!page || page === '/index') return '/';
+  return publicPages.has(page) ? page : '/otra';
+}
 
 // Carga .env local si existe (solo en desarrollo, Hostinger usa sus propias env vars)
 try {
@@ -191,6 +201,7 @@ ensureDir(path.join(UPLOADS_DIR, 'autos'));
 ensureDir(path.join(UPLOADS_DIR, 'inmuebles'));
 
 const db = new DatabaseSync(DB_PATH);
+db.exec('PRAGMA busy_timeout = 3000');
 db.exec('PRAGMA foreign_keys = ON;');
 db.exec('PRAGMA journal_mode = WAL;');
 // Con WAL, NORMAL es seguro (solo se arriesga el ultimo commit ante un crash del SO,
@@ -201,6 +212,7 @@ initDatabase();
 migrateDatabase();
 const requests = require('./private/requests')(db, createHttpError);
 const handleInbox = require('./private/inbox')({ db, requireAuth, readJsonBody, sendJson, createHttpError });
+const daily = require('./private/daily-report')({ db, createHttpError, analyticsPage, preview: TEST_MODE });
 createIndexes();
 ensureDefaultAdmin();
 seedListings();
@@ -208,6 +220,36 @@ seedServiceSettings();
 cleanupOldData();
 // Limpieza periodica: retencion de analytics y purga de sesiones/caches vencidas.
 setInterval(cleanupOldData, 24 * 60 * 60 * 1000).unref();
+const syncSocial = !TEST_MODE && require('./private/social').socialJob({ db, daily });
+const deliver = !TEST_MODE && require('./private/family-report')({ db });
+function withDelivery(report) {
+  const saved = getRow('SELECT generated_at FROM daily_reports WHERE date=?', report.date);
+  const receipt = deliver && getRow('SELECT state FROM family_receipts WHERE date=?', report.date);
+  return {
+    ...report, generatedAt: saved?.generated_at || null,
+    delivery: deliver ? (receipt?.state || 'unsent') : 'disabled'
+  };
+}
+// Recuperar los cierres pendientes si Passenger suspendió el proceso entre visitas.
+let updating = false;
+async function closeDays() {
+  if (updating) return;
+  updating = true;
+  try {
+    if (syncSocial) await syncSocial().catch(() => console.warn('[informe] Revisar conexión de redes'));
+    daily.closeDays();
+    if (deliver) await deliver();
+  } catch (error) {
+    console.error('[informe diario]', error.code || 'error');
+    process.exitCode = 1;
+  } finally { updating = false; }
+}
+if (process.argv[2] === '--informe-diario') {
+  closeDays().finally(() => db.close());
+  return;
+}
+closeDays();
+setInterval(closeDays, 5 * 60 * 1000).unref();
 
 const server = http.createServer(async (req, res) => {
   try {
@@ -566,6 +608,16 @@ async function handleApi(req, res, url) {
 
   if (pathname.startsWith('/api/admin/') || pathname.startsWith('/api/auth/')) res.setHeader('Cache-Control', 'private, no-store');
   if (pathname === '/api/admin/inbox' || pathname.startsWith('/api/admin/inbox/')) return handleInbox(req, res, url);
+  if (pathname === '/api/admin/daily-report' || pathname === '/api/admin/daily-report/social') {
+    requireAuth(req);
+    if (req.method === 'GET' && pathname === '/api/admin/daily-report') {
+      return sendJson(res, 200, withDelivery(daily.report(url.searchParams.get('date') ?? undefined)));
+    }
+    if (req.method === 'PUT' && pathname === '/api/admin/daily-report/social') {
+      return sendJson(res, 200, withDelivery(daily.saveSocial(await readJsonBody(req))));
+    }
+    throw createHttpError(405, 'Método no permitido.', true);
+  }
 
   if (req.method === 'GET' && pathname === '/api/health') {
     sendJson(res, 200, TEST_MODE ? { ok: true, preview: true } : { ok: true });
@@ -801,7 +853,7 @@ async function handleApi(req, res, url) {
     const body = await readJsonBody(req);
     const contactMessage = normalizeContactMessageInput(body);
     const { id: messageId, duplicate } = requests.save('contact_messages', body.requestId, contactMessage,
-      () => saveContactMessage(contactMessage, ip));
+      () => saveContactMessage(contactMessage, ip), body.campaign);
     sendJson(res, 200, { ok: true, id: messageId, messageId, duplicate });
     if (!duplicate) await requests.notify('contact_messages', messageId, () => sendGmailNotification(
       `Nueva consulta web #${messageId} - ${contactMessage.fullName}`,
@@ -817,7 +869,7 @@ async function handleApi(req, res, url) {
     const body = await readJsonBody(req);
     const quote = normalizeTransferenciaQuoteInput(body);
     const { id: quoteId, duplicate } = requests.save('transferencia_quotes', body.requestId, quote,
-      () => saveTransferenciaQuote(quote, ip, body));
+      () => saveTransferenciaQuote(quote, ip, { ...body, campaign: campaignOf(body.campaign) }), body.campaign);
     sendJson(res, 200, { ok: true, id: quoteId, quoteId, duplicate });
     if (!duplicate) await requests.notify('transferencia_quotes', quoteId, async () => sendGmailNotification(
       `Nueva cotizacion de transferencia #${quoteId} - ${quote.typeLabel} - ${quote.priceFormatted}`,
@@ -922,8 +974,12 @@ async function handleApi(req, res, url) {
     const ip = getClientIp(req);
     checkRateLimit(`pv:${ip}`, 120, 60 * 1000);
     const body = await readJsonBody(req);
-    const page = readNullableString(body.page) || '/';
-    const referrer = readNullableString(body.referrer);
+    const page = analyticsPage(body?.page);
+    let referrer = null;
+    try {
+      const url = new URL(body?.referrer);
+      if (['https:', 'http:'].includes(url.protocol)) referrer = url.origin;
+    } catch { /* Acceso sin referencia. */ }
     const userAgent = readNullableString(req.headers['user-agent']);
     const now = nowIso();
     const geo = await getGeoForIp(ip);
@@ -940,17 +996,20 @@ async function handleApi(req, res, url) {
     const ip = getClientIp(req);
     checkRateLimit(`ev:${ip}`, 240, 60 * 1000);
     const body = await readJsonBody(req);
-    const eventName = readNullableString(body.event) || 'click';
-    const element = readNullableString(body.element);
-    if ((eventName === 'campaign_entry' && !/^(?:instagram|google)_(?:transferencias|seguros)$/.test(element || '')) ||
-        (eventName === 'whatsapp_intent' && !['insurance', 'transfer', 'general'].includes(element))) {
-      throw createHttpError(400, 'Identificador de campaña o canal inválido.', true);
+    const eventName = readString(body?.event);
+    const element = readString(body?.element);
+    const page = analyticsPage(body?.page);
+    const allowed = (eventName === 'campaign_entry' && campaignOf(element)) ||
+      (eventName === 'whatsapp_intent' && ['insurance', 'transfer', 'general'].includes(element)) ||
+      (eventName === 'calendar_booking' && element === 'calendly' && page === '/agendar-cita') ||
+      (eventName === 'button_click' && isButton(element));
+    if (!allowed) {
+      throw createHttpError(400, 'Identificador de evento o canal inválido.', true);
     }
-    const page = (readNullableString(body.page) || '/').split(/[?#]/)[0].slice(0, 180);
     runStatement(
-      `INSERT INTO analytics_events (event_name, element, page, ip, created_at)
+      `INSERT INTO analytics_events (event_name, element, page, campaign, created_at)
        VALUES (?, ?, ?, ?, ?)`,
-      eventName, element, page, ip, nowIso()
+      eventName, element, page, eventName === 'campaign_entry' ? element : campaignOf(body.campaign), nowIso()
     );
     sendJson(res, 200, { ok: true });
     return;
@@ -2209,7 +2268,7 @@ function buildTransferenciaClientContactMessage(quote, quoteId) {
       `Total estimado: ${quote.totalFormatted}`
     );
   } else {
-    lines.push('', 'Para este domicilio necesitamos revisar la documentacion para confirmar el valor exacto.');
+    lines.push('', quote.disclaimer || 'Necesitamos revisar la documentación antes de cotizar.');
   }
 
   if (quote.registryNote) lines.push('', quote.registryNote);
@@ -2710,7 +2769,7 @@ function buildTransferenciaQuoteEmailHtml(quote, ip, rawBody, quoteId, geo = {})
     `<tr><td style="padding:7px 12px;border:1px solid #ddd;background:#f5f7fa;font-weight:600;white-space:nowrap">${escapeHtml(label)}</td><td style="padding:7px 12px;border:1px solid #ddd">${value ? escapeHtml(value) : '—'}</td></tr>`
   ).join('');
 
-  const notesHtml = [quote.registryNote, quote.selladoNote]
+  const notesHtml = [quote.registryNote, quote.selladoNote, !quote.includeBreakdown && quote.disclaimer]
     .filter(Boolean)
     .map(n => `<p style="margin:6px 0;padding:8px 12px;background:#fff3cd;border-left:4px solid #ffc107;border-radius:3px">📌 ${escapeHtml(n)}</p>`)
     .join('');

@@ -81,6 +81,11 @@ window.TransferenciaResultado = (() => {
       'Firma del vendedor: ' + quote.ageLabel,
       'Firma del comprador: ' + quote.buyerSignatureLabel
     ];
+    if (quote.quoteVersion === 2) {
+      lines.push('Modalidad: ' + modeLabel(quote));
+      if (quote.registryValue) lines.push('Valuación DNRPA: $' + quote.registryValue);
+      if (quote.acaraValue) lines.push('Valuación ACARA: $' + quote.acaraValue);
+    }
     if (quote.includeBreakdown) {
       lines.push(
         'Formulario, escribanía y honorarios: ' + quote.serviceFeeFormatted,
@@ -89,10 +94,18 @@ window.TransferenciaResultado = (() => {
         'Total estimado: ' + quote.totalFormatted,
         '¿Podés confirmar el importe con la documentación?'
       );
+    } else if (quote.misionesResident) {
+      lines.push('¿Podés revisar mi caso y confirmar los gastos?');
     } else {
       lines.push('¿Podés cotizar para otra provincia?');
     }
     return 'https://wa.me/543743668039?text=' + encodeURIComponent(lines.join('\n'));
+  }
+
+  function modeLabel(quote) {
+    if (!quote.misionesResident) return 'A confirmar';
+    if (quote.registryMode === 'runa') return 'RUNA remoto';
+    return quote.registryMode === 'special' ? 'Caso especial' : 'Ordinaria';
   }
 
   function render(state) {
@@ -133,6 +146,7 @@ window.TransferenciaResultado = (() => {
       </div>
       <details><summary>Datos de la consulta</summary><dl class="quote-summary-list">
         <div><dt>Vehículo</dt><dd id="summary-type"></dd></div>
+        <div><dt>Modalidad</dt><dd id="summary-mode"></dd></div>
         <div><dt>Domicilio en Misiones</dt><dd id="summary-misiones"></dd></div>
         <div><dt>Precio de compra</dt><dd id="summary-price"></dd></div>
         <div><dt>WhatsApp</dt><dd id="summary-client-whatsapp"></dd></div>
@@ -148,6 +162,7 @@ window.TransferenciaResultado = (() => {
     const fields = {
       'transferencia-disclaimer': quote.disclaimer,
       'summary-type': quote.typeLabel,
+      'summary-mode': modeLabel(quote),
       'summary-misiones': quote.misionesLabel,
       'summary-price': quote.priceFormatted,
       'summary-client-whatsapp': quote.clientWhatsapp,
@@ -215,9 +230,11 @@ window.TransferenciaResultado = (() => {
     sending = true;
     try {
       const previous = readSession() || current;
+      // El origen se fija al primer intento, fuera del cálculo y de la comparación
+      // que decide si hay que reutilizar el identificador de la consulta.
       const state = previous?.quote.requestId === quote.requestId
         ? previous
-        : { quote, saved: false };
+        : { quote: { ...quote, campaign: window.currentCampaign?.() }, saved: false };
       current = state;
       let stored = storeSession(state);
       if (!state.saved && !state.rejected && !(state.retryAfter > Date.now())) {

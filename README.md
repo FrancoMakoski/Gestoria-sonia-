@@ -15,7 +15,7 @@ Sitio web para una gestoría de Jardín América (Misiones, Argentina): gestorí
 - CRUD de autos e inmuebles, con carga de portada y galería de imágenes.
 - Cotizador de transferencias y formularios de contacto/reserva.
 - Bandeja privada de contactos, presupuestos y solicitudes de arrepentimiento. Permite buscar por nombre, texto o teléfono, filtrar avisos y guardar el seguimiento y las notas.
-- Indicadores de los últimos 30 días con páginas vistas, consultas, contrataciones, clics en WhatsApp y campañas de Instagram y Google.
+- Indicadores de los últimos 30 días e informe por fecha con clics, consultas, turnos del calendario integrado, contrataciones y campañas de Instagram, TikTok, Facebook y Google.
 
 ## Cómo iniciar (desarrollo)
 
@@ -36,8 +36,9 @@ La cuenta de administrador se crea en el primer arranque y la clave se define co
 - `admin.html` + `js/admin.js` — panel administrativo.
 - `js/site.js` — lógica pública del sitio.
 - `private/inbox.js`, `private/requests.js` y `private/quote.js` — seguimiento privado, control de reintentos y recálculo de presupuestos.
-- `js/transferencia-calculator-core.js` — la función `calculateWebQuote` se usa en el navegador y en el servidor. Las tasas del estimador y los honorarios deben revisarse antes de modificarlos. El cómputo orientativo de días hábiles excluye los fines de semana y no descuenta feriados.
-- `media/guia-transferencia-2026-12-17.mp4` y su póster — guía ilustrada y sin audio, con instrucciones equivalentes en la página.
+- `js/transferencia-calculator-core.js` — el navegador y el servidor usan `calculateWebQuote`. Desde la versión 2 el Registro se calcula desde la primera firma y Sellos desde la última, con calendarios y valuaciones independientes. Se deriva a revisión si el mínimo puede incidir o si hay incertidumbre en el tramo de la multa. Actualizar los feriados administrativos, contrastar el calendario de ATM y revisar `MODULE_REVIEW_LIMIT` con cada actualización del MRPA. Los honorarios son propios de la gestoría.
+- `tests/transferencia.test.js` conserva los once ejemplos de ATM del 17/12/2026 y verifica el recálculo del servidor. El informe local del proyecto está en `../Informes/Web/2026-12-17 - Correccion del cotizador.md`.
+- `media/guia-transferencia-2026-12-17.mp4` y su póster — la guía sin audio muestra los rangos anteriores. La página explica el cambio a fechas exactas.
 
 ## Verificación y publicación
 
@@ -61,4 +62,19 @@ En `index.html#opiniones` hay una selección consultada el 17 de diciembre de 20
 
 La selección fechada se ve también sin JavaScript o si falla Google Places. Cuando el servidor devuelve datos válidos, `initHomeReviews` actualiza la sección. Para refrescar la copia de la portada, revisá el promedio, la cantidad, la fecha y cada comentario con su vínculo de «Compartir reseña» en Maps. Actualizá también la prueba de cantidad si cambia el número de comentarios publicados.
 
-Para registrar las campañas, usá `utm_source=google` o `utm_source=instagram` y `utm_campaign=transferencias` o `utm_campaign=seguros`. Las aperturas de WhatsApp se cuentan aparte de los formularios recibidos. La reserva se mide desde el evento del calendario integrado. Visitar la página de agradecimiento no confirma un turno.
+## Informe diario y campañas · 17/12/2026
+
+En `/admin#informe`, elegí **Ayer**, **Hoy** o una fecha de los últimos 90 días. En **Resultados por campaña** elegí origen y destino, y copiá el enlace para cada publicación. El generador usa el dominio principal, incluso en la vista local. **Copiar texto** copia solo el resumen. No realiza envíos.
+
+El catálogo de `js/buttons.js` permite clasificar los controles sin registrar su texto libre. `private/campaigns.js` acepta cuatro orígenes y cinco temas. La última campaña válida de la pestaña acompaña contactos, cotizaciones e intentos de WhatsApp. Si el navegador bloquea el almacenamiento, solo se conserva durante la carga actual. Un intento de WhatsApp puede formar parte de los clics. La reserva se mide desde el evento del calendario integrado. Visitar la página de agradecimiento no confirma un turno.
+
+El seguimiento privado sigue en **Consultas**. `private/daily-report.js` cuenta cada alta una vez y cada primera marca de contratación el día en que ocurre, aunque la consulta sea anterior. El indicador mensual de la bandeja sigue midiendo el estado actual de las altas de los últimos 30 días. Los arrepentimientos no cuentan como clientes. El texto compartible no incluye contactos, importes de compra, conversaciones ni direcciones IP.
+
+### Cierres en el servidor
+
+- Los cierres se guardan en `daily_reports` desde el primer día de medición. La vista del panel se calcula al consultar para reflejar las últimas correcciones. `GET /api/admin/daily-report?date=AAAA-MM-DD` y `PUT /api/admin/daily-report/social` exigen sesión. Los cambios manuales se protegen por versión y no reemplazan una fuente automática.
+- El servidor revisa al arrancar y cada cinco minutos. Desde las 08:00 de Misiones prepara el día calendario anterior. Para que el cierre no dependa de que Passenger esté activo, ejecutar también `node server.js --informe-diario` desde el directorio de la aplicación con el mismo entorno privado del servidor. Horarios sugeridos para el programador del alojamiento en UTC, 10:30 y 11:00. No instalar otra copia de la base ni escribir credenciales en las tareas o en Git. La programación externa se configura por separado en el alojamiento.
+- `private/social.js` solo hace lecturas cuando están configurados el identificador y el token de esa red. Revisa los tres días anteriores desde las 07:30 de Misiones. Verificar con la cuenta real el acceso, la fecha que devuelve cada plataforma, las métricas disponibles y la vigencia del token. Los errores genéricos quedan en `social_sync`. Un día sin datos puede completarse a mano. Si ya hay datos manuales se conservan.
+- Para [Instagram profesional](https://developers.facebook.com/docs/graph-api/reference/shadow-ig-user/insights/) usar `GS_INSTAGRAM_ID` y `GS_INSTAGRAM_TOKEN` de Graph API con acceso a Insights por Facebook Login. Para la [página de Facebook](https://developers.facebook.com/docs/graph-api/reference/insights/) usar `GS_FACEBOOK_ID` y `GS_FACEBOOK_TOKEN`. Para [TikTok for Business](https://business-api.tiktok.com/portal/docs/get-profile-data-of-a-tiktok-account/v1.3) usar `GS_TIKTOK_ID` y `GS_TIKTOK_TOKEN` con acceso a las métricas diarias. El código consulta vistas y alcance, e interacciones para Instagram y TikTok. Los seguidores al cierre y los mensajes recibidos solo se cargan manualmente. Las tres integraciones se probaron con respuestas simuladas.
+- El adaptador opcional `private/family-report.js` usa [Telegram Bot API](https://core.telegram.org/bots/api#sendmessage). Por defecto está inactivo. Solo tras confirmar el grupo, sus integrantes, la frecuencia y el contenido con Franco se configura en producción un bot exclusivo mediante `GS_FAMILY_BOT_TOKEN`, el ID negativo del grupo en `GS_FAMILY_GROUP_ID` y el mismo destino autorizado en `GS_APPROVED_DAILY_GROUP`. El bot privado de Amazon no interviene. Se reserva una única salida por fecha entre las 08:00 y el mediodía de Misiones, siempre de ayer. Nunca se envían históricos en bloque. En `family_receipts`, `accepted` con identificador acredita la aceptación por Telegram. Si hay un estado pendiente, incierto o fallido, comprobar el recibo y el chat antes de tomar otra medida. No borrar el recibo para forzar un reintento.
+- `NODE_ENV=test` exige almacenamiento separado, bloquea conexiones a los proveedores y marca el texto como demostración. En Windows se puede verificar el otro transporte con `$env:GS_SOCKET_TEST='1'` antes de `npm test`.

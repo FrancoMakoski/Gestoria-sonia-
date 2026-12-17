@@ -29,7 +29,12 @@
     }
     handled.add(eventId);
     status.textContent = 'Calendly registró la llamada. Revisá la confirmación en tu correo.';
-    if (typeof window.gtag !== 'function' || !window.crypto?.subtle) return;
+    if (!window.crypto?.subtle) {
+      // Incluso sin Ads ni Web Crypto, el widget ya validó esta reserva y la
+      // deduplicamos en la página. El servidor recibe sólo el código fijo.
+      window.recordInteraction?.('calendar_booking', 'calendly');
+      return;
+    }
 
     // Un identificador por evento, sin pasarle a Ads ni a Web Storage la
     // URL de Calendly, nombres, respuestas ni datos de contacto.
@@ -43,6 +48,8 @@
     } catch {
       // Si el navegador bloquea el almacenamiento, Ads puede deduplicar por transaction_id.
     }
+    window.recordInteraction?.('calendar_booking', 'calendly');
+    if (typeof window.gtag !== 'function') return;
     window.gtag('event', 'conversion', {
       send_to: 'AW-18100857997/0BdnCMinu6AcEI3ZlLdD',
       transaction_id: transactionId

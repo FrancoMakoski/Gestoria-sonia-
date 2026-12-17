@@ -25,6 +25,17 @@ test('Todos los enlaces y recursos internos del HTML existen y los metadatos son
   }
 });
 
+test('Las fichas distinguen los plazos de las motos y la reinscripción antes de la caducidad', () => {
+  const initial = active('inscripcion-0km.html');
+  assert.match(initial, /moto es de uso particular[^<]*12 meses del patentamiento/i);
+  assert.match(initial, /moto es de uso comercial[^<]*6 meses del patentamiento/i);
+  assert.doesNotMatch(initial, /RTO para motos[^<]*3 a/i);
+  const pledge = active('prendas-y-tramites-registrales.html');
+  assert.match(pledge, /vigencia máxima de 5 años desde su inscripción/i);
+  assert.match(pledge, /reinscripción[^<]+antes de que venza/i);
+  assert.doesNotMatch(pledge, /Luego de ese plazo, pueden reinscribirse/i);
+});
+
 test('Automotor ofrece siete trámites directos y las fichas vuelven a los servicios del inicio', () => {
   const home = active('index.html');
   assert.equal(fs.existsSync(path.join(root, 'gestoria.html')), false);

@@ -184,7 +184,7 @@ const STATIC_PAGE_CONFIG = {
   'cotizar-transferencia.html': {
     title: 'Cotizar transferencia automotor en Misiones | Gestoría Sonia',
     description:
-      'Calculá cuánto sale la transferencia de un auto o moto con la calculadora online. Costo orientativo al instante y gestión por WhatsApp con Gestoría Sonia.',
+      'Estimá la transferencia de un auto o moto en Misiones. Al enviar el formulario, Gestoría Sonia recibe tu consulta y revisa los casos que requieren documentación.',
     imagePath: '/img/services/transferencia-cover.jpg',
     sitemap: true,
   },

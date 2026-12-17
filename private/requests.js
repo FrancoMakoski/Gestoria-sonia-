@@ -1,6 +1,7 @@
 'use strict';
 
 const crypto = require('node:crypto');
+const { campaignOf } = require('./campaigns');
 const tables = new Set(['contact_messages', 'transferencia_quotes', 'consumer_withdrawal_requests']);
 
 // El registro y la marca del intento quedan en la misma transacción. Un
@@ -10,7 +11,7 @@ module.exports = function createRequests(db, httpError) {
   try {
     for (const table of tables) {
       const columns = new Set(db.prepare(`PRAGMA table_info(${table})`).all().map(row => row.name));
-      for (const column of ['request_id', 'request_hash', 'email_delivery_status', 'email_delivery_message']) {
+      for (const column of ['request_id', 'request_hash', 'email_delivery_status', 'email_delivery_message', 'campaign']) {
         if (!columns.has(column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} TEXT`);
       }
       db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS unique_${table}_request
@@ -22,7 +23,7 @@ module.exports = function createRequests(db, httpError) {
     throw error;
   }
 
-  function save(table, requestId, input, create) {
+  function save(table, requestId, input, create, campaign) {
     if (!tables.has(table)) throw new Error('Origen desconocido');
     // Los formularios de la versión anterior todavía pueden estar abiertos.
     const key = requestId === undefined ? crypto.randomUUID() : requestId;
@@ -39,8 +40,8 @@ module.exports = function createRequests(db, httpError) {
       const id = existing ? existing.id : create();
       if (!existing) {
         const status = table === 'consumer_withdrawal_requests' ? null : 'pending';
-        db.prepare(`UPDATE ${table} SET request_id = ?, request_hash = ?, email_delivery_status = ? WHERE id = ?`)
-          .run(key, hash, status, id);
+        db.prepare(`UPDATE ${table} SET request_id = ?, request_hash = ?, email_delivery_status = ?, campaign = ? WHERE id = ?`)
+          .run(key, hash, status, campaignOf(campaign), id);
       }
       db.exec('COMMIT');
       return { id, duplicate: Boolean(existing) };

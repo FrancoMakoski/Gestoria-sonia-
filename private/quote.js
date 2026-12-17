@@ -33,6 +33,27 @@ function cents(value) {
 module.exports = function normalizeQuote(payload, { price, clientWhatsapp, includeBreakdown }, httpError,
   today = core.formatDateKey(core.todayInMisiones())) {
   const invalid = () => httpError(422, 'Revisá los datos y volvé a calcular la transferencia.', true);
+  if (payload.quoteVersion !== undefined) {
+    if (payload.quoteVersion !== 2 || !validDate(payload.calculationDate) ||
+        payload.calculationDate > today || payload.price !== price) throw invalid();
+    let quote;
+    try {
+      quote = core.calculateWebQuote({ ...payload, clientWhatsapp, price });
+    } catch (error) {
+      if (error instanceof core.TransferenciaCalculationError) throw invalid();
+      throw error;
+    }
+    // Los datos originales se guardan por separado. Sólo el servidor fija el detalle.
+    if (quote.includeBreakdown !== includeBreakdown || quote.includeBreakdown !== payload.includeBreakdown ||
+        quote.misionesLabel !== payload.misionesLabel) throw invalid();
+    for (const [field, expected] of Object.entries(quote)) {
+      if (field.endsWith('Formatted') && cents(payload[field]) !== cents(expected)) throw invalid();
+    }
+    if (!quote.includeBreakdown && Object.keys(withoutBreakdown).some(k => payload[k] != null)) throw invalid();
+    return quote.includeBreakdown ? quote : { ...withoutBreakdown, ...quote };
+  }
+  if (payload.sellerSignatureDate !== undefined || payload.registryMode !== undefined ||
+      payload.misionesResident !== undefined) throw invalid();
   const legacy = payload.sellerAgeKey === undefined;
   const sellerAgeKey = legacy ? legacySellerKey(payload.ageLabel) : payload.sellerAgeKey;
   const typeLabel = payload.typeLabel || 'Vehículo';

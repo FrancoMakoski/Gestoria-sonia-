@@ -4,6 +4,34 @@
   const STAMP_RATE = 0.03;
   const MONTHLY_INTEREST_RATE = 0.0589;
   const AUTO_REGISTRATION_RATE = 0.01;
+  // Margen de revisión en pesos por módulo para diciembre de 2026.
+  // Cubre media UVA observada hasta el 17/12. Nunca se usa para cobrar.
+  const MODULE_REVIEW_LIMIT = 1125;
+
+  // Calendario observado en el simulador de ATM Misiones. No es el calendario
+  // del Registro. En 2026 la simulación provincial no descontó feriados.
+  const atmHolidays = new Set([
+    '2024-01-01', '2024-02-12', '2024-02-13', '2024-03-28', '2024-03-29',
+    '2024-04-01', '2024-04-02', '2024-05-01', '2024-06-17', '2024-06-20',
+    '2024-06-21', '2024-07-09', '2024-10-11', '2024-11-18', '2024-12-25',
+    '2025-01-01', '2025-03-03', '2025-03-04', '2025-03-24', '2025-04-02',
+    '2025-04-17', '2025-04-18', '2025-05-01', '2025-05-02', '2025-06-16',
+    '2025-06-20', '2025-07-09', '2025-08-15', '2025-11-21', '2025-11-24',
+    '2025-12-08', '2025-12-25'
+  ]);
+  // Referencia administrativa nacional. No incluye cierres particulares
+  // de una seccional. Agregar cada año al publicarse el calendario.
+  const registryHolidays = new Set([...atmHolidays,
+    '2024-06-27', '2024-12-24', '2024-12-31',
+    '2025-06-27', '2025-10-10', '2025-12-24', '2025-12-31',
+    '2026-01-01', '2026-02-16', '2026-02-17', '2026-03-23', '2026-03-24',
+    '2026-04-02', '2026-04-03', '2026-05-01', '2026-05-25', '2026-06-15',
+    '2026-07-09', '2026-07-10', '2026-08-17', '2026-10-12', '2026-11-23',
+    '2026-12-07', '2026-12-08', '2026-12-25',
+    '2027-01-01', '2027-02-08', '2027-02-09', '2027-03-24', '2027-03-25',
+    '2027-03-26', '2027-04-02', '2027-05-25', '2027-06-21', '2027-07-09',
+    '2027-08-16', '2027-10-11', '2027-12-08'
+  ]);
 
   const BUYER_RESIDENCE_IGNORED_WARNING =
     'titularNuevoTieneDomicilioEnMisiones no afecta el calculo matematico actual.';
@@ -431,9 +459,17 @@
       return 0;
     }
 
-    const moraStart = addCalendarDays(fechaVencimiento, 1);
-    let cursor = cloneDate(moraStart);
+    let cursor = addCalendarDays(fechaVencimiento, 1);
     let factor = 0;
+
+    // Los índices de ATM cambian de régimen al 19/09/24 (ratificación
+    // de la RG 9/24). La publicación fue el 23. Se replica el simulador.
+    const change = new Date(2024, 8, 19);
+    if (cursor < change) {
+      const endExclusive = minDate(change, addCalendarDays(fechaLiquidacion, 1));
+      factor = differenceInCalendarDays(cursor, endExclusive) * 0.09 * 12 / 365;
+      cursor = endExclusive;
+    }
 
     while (compareDates(cursor, fechaLiquidacion) <= 0) {
       const currentMonthEnd = endOfMonth(cursor);
@@ -441,11 +477,11 @@
       const diasMoraDelMes = differenceInCalendarDays(cursor, segmentEnd) + 1;
       const diasTotalesDelMes = daysInMonth(cursor);
 
-      factor += diasMoraDelMes / diasTotalesDelMes;
+      factor += MONTHLY_INTEREST_RATE * diasMoraDelMes / diasTotalesDelMes;
       cursor = addCalendarDays(segmentEnd, 1);
     }
 
-    return round2(liquidacionSellos * MONTHLY_INTEREST_RATE * factor);
+    return round2(liquidacionSellos * factor);
   }
 
   function calculateMulta({ liquidacionSellos, fechaVencimiento, fechaLiquidacion, holidaySet }) {
@@ -666,7 +702,7 @@
     return Array.from(new Set(values.filter(Boolean)));
   }
 
-  // Condiciones del estimador web. Se usa el precio declarado, sin tasación fiscal.
+  // Honorarios de la gestoría. Las tasas por rango quedan solo para formularios antiguos.
   const fixedServiceFee = 150000;
   const registryRates = { lt90: 0.01, '90d1y': 0.012, '1y2y': 0.014, '2y3y': 0.016, '3y4y': 0.018, gt4: 0.02 };
 
@@ -701,7 +737,8 @@
     '3y4y': 'Más de 3 años y hasta 4 años', gt4: 'Más de 4 años'
   };
 
-  function calculateWebQuote({ price: purchase, typeLabel, includeBreakdown: local, sellerAgeKey,
+  // Compatibilidad con las pestañas ya abiertas que sólo enviaban tramos.
+  function calculateLegacyQuote({ price: purchase, typeLabel, includeBreakdown: local, sellerAgeKey,
     buyerSignatureRange, buyerSignatureDate, calculationDate, clientWhatsapp }) {
     const signatureDate = buyerSignatureRange === 'gt15' ? buyerSignatureDate : '';
     const signed = signatureDate ? new Date(signatureDate + 'T00:00:00') : null;
@@ -731,7 +768,7 @@
     let note = 'Sellos estimados al ' + percent(STAMP_RATE) + ' del precio informado.';
     if (signed) {
       const today = new Date(calculationDate + 'T00:00:00');
-      const holidays = new Set();
+      const holidays = atmHolidays;
       const due = addBusinessDays(signed, 15, holidays);
       const params = {
         liquidacionSellos: stamps / 100, fechaVencimiento: due, fechaLiquidacion: today, holidaySet: holidays
@@ -740,7 +777,7 @@
       penalty = Math.round(calculateMulta(params).multa * 100);
       note += ' Estimamos la mora al ' + calendar.format(today) +
         ' desde la firma del comprador, con vencimiento el ' + calendar.format(due) +
-        ' e interés mensual del ' + percent(MONTHLY_INTEREST_RATE) + '. No descontamos feriados.';
+        '. Se usan tasas por período y el calendario estimado de ATM, que puede omitir feriados.';
     } else {
       note += ' Sin mora informada.';
     }
@@ -758,6 +795,130 @@
       totalFormatted: amount.format((fixedServiceFee * 100 + registry + stampedTotal) / 100),
       registryNote: 'Usamos el ' + percent(registryRate) + ' por la antigüedad de la firma del vendedor.',
       selladoNote: note
+    };
+  }
+
+  function parseDay(key) {
+    if (typeof key !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(key) || key < '1900-01-01') {
+      throw new TransferenciaCalculationError('INVALID_DATE', 'Fecha inválida.');
+    }
+    const date = new Date(key + 'T00:00:00');
+    if (formatDateKey(date) !== key) throw new TransferenciaCalculationError('INVALID_DATE', 'Fecha inválida.');
+    return date;
+  }
+
+  function signatureInfo(key, today) {
+    if (key === 'pending') return { date: null, label: 'Sin certificar' };
+    if (key === 'unknown') return { date: null, label: 'Fecha a confirmar' };
+    const date = parseDay(key);
+    if (date > today) throw new TransferenciaCalculationError('INVALID_DATE', 'La firma no puede ser futura.');
+    return { date, label: calendar.format(date) };
+  }
+
+  // Digesto I.I.1 art. 9 y Res. 586/2026, anexo I o II, arancel 7 B.
+  function registryPeriods(due, today) {
+    let periods = 0;
+    while (periods < 5 && today > addYearsClamped(due, periods)) periods++;
+    return periods;
+  }
+
+  function calculateWebQuote(input) {
+    if (input.quoteVersion === undefined) return calculateLegacyQuote(input);
+    const { quoteVersion, price, typeLabel, misionesResident, registryMode, registryValue, acaraValue,
+      sellerSignatureDate, buyerSignatureDate, calculationDate, clientWhatsapp } = input;
+    const validMoney = n => Number.isSafeInteger(n) && n > 0 && n <= 999999999999;
+    if (quoteVersion !== 2 || !validMoney(price) || !['Auto', 'Moto'].includes(typeLabel) ||
+        typeof misionesResident !== 'boolean' || !['ordinary', 'runa', 'special'].includes(registryMode) ||
+        ![registryValue, acaraValue].every(n => n === null || validMoney(n))) {
+      throw new TransferenciaCalculationError('INVALID_INPUT', 'Revisá importes, modalidad y vehículo.');
+    }
+    const today = parseDay(calculationDate);
+    const seller = signatureInfo(sellerSignatureDate, today);
+    const buyer = signatureInfo(buyerSignatureDate, today);
+    const quote = {
+      quoteVersion, typeLabel, calculationDate, price, clientWhatsapp, misionesResident, registryMode,
+      registryValue, acaraValue, sellerSignatureDate, buyerSignatureDate,
+      priceFormatted: amount.format(price), misionesLabel: misionesResident ? 'Sí' : 'Otra provincia',
+      ageLabel: seller.label, buyerSignatureLabel: buyer.label
+    };
+    const review = disclaimer => ({ ...quote, includeBreakdown: false, disclaimer });
+    if (!misionesResident) return review('Para otra provincia necesitamos revisar la documentación antes de estimar el costo.');
+    if (registryMode === 'special') return review('El Registro aplica condiciones especiales a esta operación. Sonia revisará el caso.');
+    if ([sellerSignatureDate, buyerSignatureDate].includes('unknown')) {
+      return review('Para estimar la mora necesitamos confirmar la fecha de cada firma certificada.');
+    }
+    const dates = [seller.date, buyer.date].filter(Boolean).sort((a, b) => a - b);
+    const [first, last] = dates;
+    if (calculationDate < '2026-12-02' || (first && first.getFullYear() < 2024)) {
+      return review('Hay fechas fuera del período verificado. Sonia revisará los aranceles y la mora antes de cotizar.');
+    }
+    const remote = registryMode === 'runa';
+    const registryRate = remote ? 0.008 : 0.01;
+    const registryBase = Math.max(price, registryValue || 0);
+    const stampBase = Math.max(price, acaraValue || 0);
+    const modules = typeLabel === 'Auto' ? (remote ? 26 : 32) : (remote ? 12 : 15);
+    const principal = centsForRate(registryBase, registryRate);
+    // Umbral prudencial de revisión, nunca un importe cobrado al cliente.
+    // La tarifa mínima debe confirmarse en el Registro al cambiar el MRPA.
+    if (principal <= modules * MODULE_REVIEW_LIMIT * 100) {
+      return review('Puede aplicar el mínimo de ' + modules + ' módulos registrales. Sonia verificará el importe vigente antes de cotizar.');
+    }
+    const registryDue = first && addBusinessDays(first, 90, registryHolidays);
+    const periods = registryDue ? registryPeriods(registryDue, today) : 0;
+    const surcharge = Math.round(principal * periods / 5);
+    const registry = principal + surcharge;
+    const stamps = centsForRate(stampBase, STAMP_RATE);
+    let interest = 0;
+    let penalty = 0;
+    let stampDue = null;
+    let stampNote = 'Sellos al 3 % sobre ' + amount.format(stampBase) +
+      (acaraValue ? ' según precio y valor ACARA.' : '. Falta comparar con ACARA.');
+    if (last) {
+      // Manual ATM, RG 35/2010, apartado 9. La firma de un cónyuge no interviene.
+      stampDue = addBusinessDays(last, 15, atmHolidays);
+      // En las simulaciones del 17/12/26 ATM adelantó algunos saltos de
+      // multa respecto del tramo calendario. Evitar cotizar esos dos días.
+      const start = addCalendarDays(stampDue, 1);
+      if (today >= start && [3, 6, 9, 12].some(months => {
+        const end = inclusiveMonthWindowEnd(start, months);
+        const remaining = differenceInCalendarDays(today, end);
+        return remaining === 0 || remaining === 1;
+      })) {
+        return review('La multa de sellos está por cambiar de tramo. Sonia confirmará el importe con ATM antes de cotizar.');
+      }
+      const params = { liquidacionSellos: stamps / 100, fechaVencimiento: stampDue,
+        fechaLiquidacion: today, holidaySet: atmHolidays };
+      interest = Math.round(calculateInteres(params) * 100);
+      penalty = Math.round(calculateMulta(params).multa * 100);
+      stampNote += ' Última firma el ' + calendar.format(last) + '. Vencimiento estimado el ' +
+        calendar.format(stampDue) + '. El calendario del simulador de ATM puede omitir feriados.';
+      if (interest) stampNote += ' Intereses por período hasta el ' + calendar.format(today) + '.';
+    } else {
+      stampNote += ' Sin mora de sellos porque aún faltan firmas.';
+    }
+    let registryNote = (remote ? 'RUNA remoto, sujeto a admisión' : 'Transferencia ordinaria') +
+      ' al ' + percent(registryRate) + ' sobre ' + amount.format(registryBase) + '.' +
+      (registryValue ? '' : ' Falta comparar con la tabla de la DNRPA.');
+    if (first) {
+      registryNote += ' Primera firma el ' + calendar.format(first) + '. Plazo estimado de 90 días hábiles hasta el ' +
+        calendar.format(registryDue) + '.';
+      if (periods) registryNote += ' Incluye ' + amount.format(surcharge / 100) +
+        ' de recargo por mora (' + (20 * periods) + ' % del arancel).';
+    }
+    const stampedTotal = stamps + interest + penalty;
+    return {
+      ...quote, includeBreakdown: true, registryBase, stampBase, registryModules: modules,
+      registryDue: registryDue ? formatDateKey(registryDue) : '', stampDue: stampDue ? formatDateKey(stampDue) : '',
+      registryPeriods: periods, registryRateLabel: percent(registryRate),
+      disclaimer: 'Estimación al ' + calendar.format(today) + ' en pesos argentinos. Sujeta a valuaciones, mínimos y calendario del Registro. Confirmá los gastos de gestión con Sonia.',
+      serviceFeeFormatted: amount.format(fixedServiceFee),
+      registryAmountFormatted: amount.format(registry / 100),
+      stampedTotalFormatted: amount.format(stampedTotal / 100),
+      stampsFormatted: amount.format(stamps / 100),
+      interestFormatted: amount.format(interest / 100),
+      penaltyFormatted: amount.format(penalty / 100),
+      totalFormatted: amount.format((fixedServiceFee * 100 + registry + stampedTotal) / 100),
+      registryNote, selladoNote: stampNote
     };
   }
 

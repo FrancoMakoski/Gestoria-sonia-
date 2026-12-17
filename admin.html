@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <link rel="icon" type="image/png" href="img/site-icon.png?v=20261217-192923">
+  <link rel="icon" type="image/png" href="img/site-icon.png?v=20261217-222826">
   <title>Panel administrativo | Gestoría Sonia</title>
   <meta name="description" content="Panel privado de consultas, servicios y publicaciones de Gestoría Sonia.">
   <meta name="referrer" content="no-referrer">
@@ -11,7 +11,7 @@
   <!-- SEO:START -->
   <meta name="robots" content="noindex, nofollow, noarchive, nosnippet">
   <!-- SEO:END -->
-  <link rel="stylesheet" href="css/admin.css?v=20261217-192923">
+  <link rel="stylesheet" href="css/admin.css?v=20261217-222826">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
 </head>
 <body class="admin-body">
@@ -79,6 +79,7 @@
 
       <nav class="tabs-bar" aria-label="Secciones del panel">
         <button type="button" class="tab-button is-active" data-tab-target="consultas">Consultas</button>
+        <button type="button" class="tab-button" data-tab-target="informe">Informe diario</button>
         <button type="button" class="tab-button" data-tab-target="autos">Autos</button>
         <button type="button" class="tab-button" data-tab-target="inmuebles">Inmuebles</button>
         <button type="button" class="tab-button" data-tab-target="servicios">Servicios</button>
@@ -173,6 +174,95 @@
             <button type="submit" class="btn btn-primary">Guardar seguimiento</button>
           </form>
           <p id="inbox-feedback" role="status"></p>
+        </dialog>
+      </section>
+
+      <section class="tab-panel inbox daily-report" data-tab-panel="informe" aria-labelledby="daily-title">
+        <article class="admin-card">
+          <div class="card-head">
+            <div>
+              <h2 id="daily-title">Informe diario</h2>
+              <p>Jardín América, Misiones · Hora de Argentina</p>
+            </div>
+            <form id="daily-period" autocomplete="off">
+              <button type="button" class="btn btn-secondary" id="daily-yesterday">Ayer</button>
+              <button type="button" class="btn btn-secondary" id="daily-today">Hoy</button>
+              <input type="date" id="daily-date" aria-label="Fecha del informe" required>
+              <button class="btn btn-primary" type="submit">Ver informe</button>
+            </form>
+          </div>
+          <p id="daily-status" role="status"></p>
+          <div id="daily-content" hidden>
+            <div class="daily-overview">
+              <section class="daily-summary" aria-labelledby="daily-group">
+                <div class="daily-head">
+                  <h3 id="daily-group">Resumen para el grupo</h3>
+                  <button type="button" class="btn btn-primary" id="daily-copy">Copiar texto</button>
+                </div>
+                <p id="daily-message" tabindex="0"></p>
+                <p id="daily-delivery"></p>
+                <p id="daily-copy-status" role="status"></p>
+              </section>
+              <section aria-labelledby="daily-web">
+                <h3 id="daily-web">Actividad de la web</h3>
+                <dl class="inbox-metrics" id="daily-metrics"></dl>
+                <p id="daily-failed" hidden></p>
+                <p>Las aperturas de WhatsApp indican intención de contacto. Las reservas se cuentan cuando el calendario de la web confirma el turno.</p>
+                <p>Las contrataciones se cuentan el día en que se marcan por primera vez. Las pendientes incluyen consultas de días anteriores.</p>
+              </section>
+            </div>
+            <section aria-labelledby="daily-networks">
+              <h3 id="daily-networks">Redes sociales</h3>
+              <p>El guion indica que falta el dato. El cero indica que se midió y no hubo actividad. Los datos automáticos respetan el día informado por cada red y pueden llegar con demora.</p>
+              <div id="daily-social"></div>
+            </section>
+            <details>
+              <summary>Resultados por campaña</summary>
+              <p>Se cuenta una entrada por campaña y sesión. Las consultas incluyen formularios de contacto y cotizaciones de transferencia.</p>
+              <form id="daily-links">
+                <label>Origen
+                  <select name="network">
+                    <option value="instagram">Instagram</option>
+                    <option value="tiktok">TikTok</option>
+                    <option value="facebook">Facebook</option>
+                    <option value="google">Perfil de Google</option>
+                  </select>
+                </label>
+                <label>Destino
+                  <select name="topic">
+                    <option value="transferencias">Cotizar transferencia</option>
+                    <option value="seguros">Cotizar seguro</option>
+                    <option value="inmuebles">Gestoría inmobiliaria</option>
+                    <option value="gestoria">Gestoría automotor</option>
+                    <option value="asesoramiento">Agendar llamada</option>
+                  </select>
+                </label>
+                <button type="submit" class="btn btn-secondary">Copiar enlace</button>
+                <input type="text" name="link" aria-label="Enlace de campaña para publicar" readonly>
+                <span role="status" id="daily-link-status"></span>
+              </form>
+              <div id="daily-campaigns"></div>
+            </details>
+            <details>
+              <summary>Botones y enlaces por página</summary>
+              <table aria-label="Clics de cada botón en su página">
+                <thead><tr><th scope="col">Página</th><th scope="col">Botón o enlace</th><th scope="col">Clics</th></tr></thead>
+                <tbody id="daily-buttons"></tbody>
+              </table>
+            </details>
+          </div>
+        </article>
+        <dialog id="daily-dialog" aria-labelledby="daily-editor-title" aria-describedby="daily-hint">
+          <form id="daily-editor" autocomplete="off">
+            <h2 id="daily-editor-title"></h2>
+            <p id="daily-hint">Cargá los totales de ese día. Dejá en blanco los datos que la red no muestre.</p>
+            <div class="form-grid two-columns" id="daily-inputs"></div>
+            <p id="daily-feedback" role="status"></p>
+            <div class="form-actions">
+              <button type="button" id="daily-cancel" class="btn btn-secondary">Cancelar</button>
+              <button type="submit" id="daily-save" class="btn btn-primary">Guardar</button>
+            </div>
+          </form>
         </dialog>
       </section>
 
@@ -644,6 +734,6 @@
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
   <script src="https://unpkg.com/leaflet.heat@0.2.0/dist/leaflet-heat.js"></script>
-  <script src="js/admin.js?v=20261217-192923"></script>
+  <script src="js/admin.js?v=20261217-222826"></script>
 </body>
 </html>

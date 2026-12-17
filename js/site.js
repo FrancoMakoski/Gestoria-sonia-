@@ -496,20 +496,17 @@ const GESTORIA_SERVICE_DETAILS = {
           'T&iacute;tulo del automotor digital.',
           'C&eacute;dula del automotor digital.',
           'Chapas patente.',
-          'Constancia de inscripci&oacute;n en el Registro.',
-          'Constancia de VTV para autos, con per&iacute;odo de gracia de hasta 3 a&ntilde;os en veh&iacute;culos nuevos, seg&uacute;n normativa vigente.',
-          'Constancia de RTO para motos, con per&iacute;odo de gracia de 3 a&ntilde;os.'
+          'Constancia de inscripción con el plazo de gracia para la primera revisión técnica, cuando corresponda.'
         ]
       },
       {
-        title: 'Importante',
-        tone: 'warning',
+        title: '¿Cuándo corresponde la primera revisión técnica en Misiones?',
         items: [
-          'Pueda circular legalmente.',
-          'Est&eacute; correctamente registrado a nombre del titular.',
-          'Evite futuros inconvenientes administrativos.'
+          'Si tu moto es de uso particular, hacé la primera RTO a los 12 meses del patentamiento y renovala cada año.',
+          'Si tu moto es de uso comercial, hacé la primera RTO a los 6 meses del patentamiento y renovala cada 6 meses.',
+          'Si tu auto es de uso particular, hacé la primera VTV a los 3 años del patentamiento o al llegar a los 50.000 km, lo que ocurra primero.'
         ],
-        note: 'Realizar correctamente la inscripci&oacute;n garantiza que el veh&iacute;culo quede en regla.'
+        note: 'Revisá la fecha de patentamiento en tu documentación. Consultá el <a href="https://www.boletindigital.misiones.gov.ar/boletines/14075.pdf#page=3" target="_blank" rel="noopener">decreto provincial para motos</a> y los <a href="https://vtvmisiones.com/" target="_blank" rel="noopener">requisitos de VTV Misiones</a>.'
       },
       {
         title: 'Costo',
@@ -543,8 +540,8 @@ const GESTORIA_SERVICE_DETAILS = {
         value: 'Alta, baja y reinscripci&oacute;n'
       },
       {
-        label: 'Vigencia',
-        value: '5 a&ntilde;os'
+        label: 'Vigencia de la prenda',
+        value: 'Hasta 5 años por inscripción'
       }
     ],
     detailSections: [
@@ -570,7 +567,7 @@ const GESTORIA_SERVICE_DETAILS = {
       },
       {
         title: 'Prendas sobre el automotor',
-        text: 'Tambi&eacute;n gestionamos todo lo relacionado con prendas o garant&iacute;as prendarias sobre veh&iacute;culos.',
+        text: 'Si comprás un vehículo financiado, puede quedar como garantía del crédito. Esa garantía se llama prenda y se inscribe en el Registro del Automotor.',
         items: [
           'Inscripci&oacute;n de prenda cuando se financia un veh&iacute;culo.',
           'Levantamiento de prenda una vez cancelada la deuda.',
@@ -580,10 +577,11 @@ const GESTORIA_SERVICE_DETAILS = {
       {
         title: 'Vigencia de la prenda',
         items: [
-          'Las prendas tienen una vigencia de 5 a&ntilde;os.',
-          'Luego de ese plazo, pueden reinscribirse.',
-          'Tambi&eacute;n puede gestionarse su cancelaci&oacute;n seg&uacute;n corresponda.'
+          'La prenda tiene una vigencia máxima de 5 años desde su inscripción.',
+          'Si la deuda sigue pendiente, el legítimo tenedor del contrato puede solicitar la reinscripción. Tiene que hacerlo antes de que venza la inscripción vigente.',
+          'Si ya pagaste la deuda, podemos ayudarte a tramitar el levantamiento de la prenda.'
         ],
+        note: 'Si el plazo está por vencer, consultanos con la fecha de inscripción y el contrato para revisar tu caso. <a href="https://www.argentina.gob.ar/sites/default/files/ley_de_prenda_con_registro.pdf#page=4" target="_blank" rel="noopener">Ver el artículo 23 de la Ley de Prenda con Registro</a>.',
         listStyle: 'checks'
       },
       {
@@ -2777,8 +2775,10 @@ function initContactForm() {
       pageUrl: location.origin + location.pathname
     };
     const signature = JSON.stringify(payload);
-    if (pending?.signature !== signature) pending = { signature, requestId: crypto.randomUUID() };
-    const { requestId } = pending;
+    if (pending?.signature !== signature) {
+      pending = { signature, requestId: crypto.randomUUID(), campaign: currentCampaign() };
+    }
+    const { requestId, campaign } = pending;
     saving = true;
     setContactFormStatus(statusEl, 'Guardando tu consulta…');
     submitButton?.classList.add('is-loading');
@@ -2787,7 +2787,7 @@ function initContactForm() {
       const res = await fetch('/api/contact/messages', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...payload, requestId }),
+        body: JSON.stringify({ ...payload, requestId, campaign }),
         signal: AbortSignal.timeout(15000)
       });
       const data = await res.json().catch(() => ({}));
@@ -2939,43 +2939,67 @@ function showContactSuccessToast(message) {
   }, 2600);
 }
 
-function trackWhatsappIntent(source) {
+function recordInteraction(event, element) {
   fetch('/api/analytics/event', {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, keepalive: true,
-    body: JSON.stringify({ event: 'whatsapp_intent', element: source, page: location.pathname })
+    referrerPolicy: 'no-referrer', credentials: 'omit',
+    body: JSON.stringify({ event, element, page: location.pathname, campaign: currentCampaign() })
   }).catch(() => {});
+}
+
+function trackWhatsappIntent(source) {
+  recordInteraction('whatsapp_intent', source);
   trackEvent('whatsapp_intent', { source });
   if (typeof gtag === 'function') gtag('event', 'conversion', { send_to: ADS_CONVERSIONS.whatsapp });
 }
 
-// Solo medimos campañas prefijadas. Ningún texto libre ni dato de contacto
-// de la URL se comparte con la bandeja.
+// La última campaña válida de la pestaña acompaña la consulta. Incluso si el
+// visitante vuelve a un origen ya contado, se actualiza sin duplicar la entrada.
 function trackCampaignEntry() {
   const params = new URLSearchParams(location.search);
-  const source = params.get('utm_source');
-  const campaign = params.get('utm_campaign');
-  if (!['instagram', 'google'].includes(source) || !['transferencias', 'seguros'].includes(campaign)) return;
-  const element = source + '_' + campaign;
+  const element = params.get('utm_source') + '_' + params.get('utm_campaign');
+  if (!validCampaign(element)) return;
+  const repeated = pageCampaign === element;
+  pageCampaign = element;
   const key = 'gs:campana:' + element;
   try {
+    sessionStorage.setItem('gs:origen', element);
     if (sessionStorage.getItem(key)) return;
     sessionStorage.setItem(key, '1');
-  } catch { return; }
+  } catch {
+    // Sin almacenamiento, contar como máximo una entrada por carga de página.
+    if (repeated) return;
+  }
   fetch('/api/analytics/event', {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, keepalive: true,
+    referrerPolicy: 'no-referrer', credentials: 'omit',
     body: JSON.stringify({ event: 'campaign_entry', element, page: location.pathname })
   }).then(response => {
     if (!response.ok) throw new Error();
   }).catch(() => {
-    try { sessionStorage.removeItem(key); } catch { /* Almacenamiento deshabilitado. */ }
+    // Si la respuesta se perdió, el servidor puede haber registrado la entrada.
+    // No reintentar a ciegas durante esta sesión.
   });
+}
+
+let pageCampaign;
+function validCampaign(value) {
+  return /^(instagram|tiktok|facebook|google)_(transferencias|seguros|inmuebles|gestoria|asesoramiento)$/.test(value);
+}
+
+function currentCampaign() {
+  try {
+    const stored = sessionStorage.getItem('gs:origen');
+    if (validCampaign(stored)) return stored;
+  } catch { /* La navegación sigue funcionando con almacenamiento bloqueado. */ }
+  return pageCampaign;
 }
 
 function initAnalyticsTracking() {
   trackCampaignEntry();
   // Pageview
   fetch('/api/analytics/pageview', {
-    method: 'POST',
+    method: 'POST', referrerPolicy: 'no-referrer', credentials: 'omit',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       page: window.location.pathname,
@@ -2983,29 +3007,31 @@ function initAnalyticsTracking() {
     })
   }).catch(() => {});
 
-  // Click tracking en botones y links importantes
-  document.addEventListener('click', event => {
-    const target = event.target.closest('.btn, [href*="wa.me"], .nav-links a, .nav-icon-btn, .service-card, .home-area');
-    if (!target) return;
-
-    const label = (target.querySelector('h3')?.textContent || target.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 100);
-    const href = target.href || '';
-    const isWhatsapp = href.includes('wa.me');
-    const isCalendly = href.includes('calendly.com');
-    if (isWhatsapp) {
+  // La captura también alcanza menús con stopPropagation y controles agregados
+  // al DOM después de cargar. Un toque se atribuye solo al control más cercano.
+  function onAction(event) {
+    if (event.type === 'auxclick' && event.button !== 1) return;
+    const target = event.target.closest?.(
+      'a[href], area[href], button, summary, [role="button"], [role="link"], ' +
+      'input[type="button"], input[type="submit"], input[type="reset"], input[type="image"], ' +
+      'input[type="radio"], input[type="checkbox"][name="companies"]'
+    );
+    if (!target || !window.gestoriaButtons || target.matches(':disabled, [aria-disabled="true"]')) return;
+    if (event.type === 'auxclick' && !target.matches('a[href], area[href]')) return;
+    const { element, link } = window.gestoriaButtons.describe(target);
+    recordInteraction('button_click', element);
+    // Los formularios que abren WhatsApp validan primero sus campos y notifican
+    // desde submit. Acá sólo cuentan como intención los enlaces directos.
+    if (link === 'whatsapp') {
       const source = location.pathname.includes('seguro') ? 'insurance' :
         location.pathname.includes('transferencia') ? 'transfer' : 'general';
       trackWhatsappIntent(source);
-      return;
-    }
-    fetch('/api/analytics/event', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, keepalive: true,
-      body: JSON.stringify({ event: 'button_click', element: label, page: location.pathname })
-    }).catch(() => {});
-    if (isCalendly) {
+    } else if (link === 'calendly') {
       trackEvent('calendly_open');
     } else {
-      trackEvent('click_boton', { detalle: label });
+      trackEvent('click_boton', { detalle: element });
     }
-  }, { passive: true });
+  }
+  document.addEventListener('click', onAction, { capture: true, passive: true });
+  document.addEventListener('auxclick', onAction, { capture: true, passive: true });
 }

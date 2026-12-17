@@ -131,6 +131,32 @@
 #cotizador .quote-consent {
   margin-bottom: 16px;
 }
+#cotizador .signature-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 275px), 1fr));
+  column-gap: 16px;
+}
+#cotizador .signature-grid .form-group {
+  min-width: 0;
+  margin-bottom: 8px;
+}
+#cotizador .signature-grid .conditional-field {
+  margin-top: 12px;
+  min-width: 0;
+}
+#cotizador .signature-help, #cotizador .quote-review {
+  margin: 0 0 18px;
+}
+#cotizador .quote-valuations summary {
+  justify-content: space-between;
+}
+#cotizador .quote-review {
+  padding: 12px 14px;
+  color: #704216;
+  background: #fff5e3;
+  border-left: 4px solid #b67423;
+  border-radius: 6px;
+}
 #cotizador :is(.quote-consent a, #transferencia-reset-link) {
   text-decoration: underline;
   color: var(--navy);

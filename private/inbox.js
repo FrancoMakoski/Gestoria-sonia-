@@ -1,6 +1,7 @@
 'use strict';
 
 const PAGE_SIZE = 20;
+const { campaignOf } = require('./campaigns');
 const SOURCES = ['contact', 'transfer', 'withdrawal'];
 const STATUSES = ['new', 'responded', 'hired', 'closed'];
 const DELIVERIES = ['sent', 'pending', 'failed', 'unknown'];
@@ -71,9 +72,7 @@ module.exports = function createInbox({ db, requireAuth, readJsonBody, sendJson,
     SELECT event_name, element, COUNT(*) AS total FROM analytics_events
     WHERE created_at >= ? AND (
       (event_name = 'whatsapp_intent' AND element IN ('insurance', 'transfer', 'general')) OR
-      (event_name = 'campaign_entry' AND element IN (
-        'instagram_transferencias', 'google_transferencias', 'instagram_seguros', 'google_seguros'
-      )))
+      event_name = 'campaign_entry')
     GROUP BY event_name, element`);
 
   function summary() {
@@ -81,6 +80,7 @@ module.exports = function createInbox({ db, requireAuth, readJsonBody, sendJson,
     const whatsappBySource = {};
     const campaigns = {};
     for (const row of events.all(since)) {
+      if (row.event_name === 'campaign_entry' && !campaignOf(row.element)) continue;
       const counts = row.event_name === 'whatsapp_intent' ? whatsappBySource : campaigns;
       counts[row.element] = row.total;
     }

@@ -59,16 +59,16 @@
     })();
   </script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <link rel="icon" type="image/png" sizes="192x192" href="img/site-icon.png?v=20261217-192923">
-  <link rel="icon" type="image/png" sizes="32x32" href="img/favicon.png?v=20261217-192923">
-  <link rel="apple-touch-icon" href="img/site-icon.png?v=20261217-192923">
+  <link rel="icon" type="image/png" sizes="192x192" href="img/site-icon.png?v=20261217-222826">
+  <link rel="icon" type="image/png" sizes="32x32" href="img/favicon.png?v=20261217-222826">
+  <link rel="apple-touch-icon" href="img/site-icon.png?v=20261217-222826">
   <title>Consultá tu reserva | Gestoría Sonia</title>
   <meta name="description" content="Cómo verificar la fecha y el horario de tu llamada inicial con Gestoría Sonia.">
   <link rel="canonical" href="https://gestoriasonia.ar/gracias-reserva">
   <!-- SEO:START -->
   <meta name="robots" content="noindex, nofollow, noarchive, nosnippet">
   <!-- SEO:END -->
-  <link rel="stylesheet" href="css/styles.css?v=20261217-203826">
+  <link rel="stylesheet" href="css/styles.css?v=20261217-222826">
   <style>
     body { background: var(--cream); color: var(--ink-soft); }
     main { width: min(94%, 680px); margin: clamp(22px, 6vh, 68px) auto; }
@@ -101,28 +101,47 @@
 <body>
   <main>
     <header>
-      <a href="/" aria-label="Gestoría Sonia, inicio"><img src="img/logo.png?v=20261217-192923" width="92" alt="Gestoría Sonia"></a>
-      <a href="/">Volver al inicio</a>
+      <a href="/" data-action="gracias-logo" aria-label="Gestoría Sonia, inicio"><img src="img/logo.png?v=20261217-222826" width="92" alt="Gestoría Sonia"></a>
+      <a href="/" data-action="gracias-inicio">Volver al inicio</a>
     </header>
     <section>
       <h1>Revisá la confirmación de Calendly</h1>
       <p>Si completaste la reserva, buscá el correo de Calendly con la fecha y la hora de la llamada. Esta página por sí sola no confirma el turno.</p>
       <details id="booking-meta" hidden>
-        <summary>Ver los datos del enlace</summary>
+        <summary data-action="gracias-detalle">Ver los datos del enlace</summary>
         <p>Estos datos provienen del enlace que abriste. Verificá que coincidan con el correo de Calendly.</p>
         <dl id="booking-fields"></dl>
       </details>
       <p>La llamada inicial es gratuita y dura 30 minutos. Los honorarios por asesoramiento personalizado o gestiones se informan aparte.</p>
       <p>Si el correo no aparece, revisá la carpeta de spam o escribinos antes de hacer otra reserva.</p>
       <div class="actions">
-        <a class="btn btn-dark" href="https://wa.me/543743668039" target="_blank" rel="noopener noreferrer">Consultar por WhatsApp</a>
-        <a class="btn btn-secondary" href="agendar-cita">Ver horarios disponibles</a>
+        <a class="btn btn-dark" data-action="gracias-whatsapp" href="https://wa.me/543743668039" target="_blank" rel="noopener noreferrer">Consultar por WhatsApp</a>
+        <a class="btn btn-secondary" data-action="gracias-agenda" href="agendar-cita">Ver horarios disponibles</a>
       </div>
     </section>
     <footer>
       <span>Av. Antártida Argentina 564, Jardín América, Misiones</span>
-      <a href="https://maps.app.goo.gl/nKTV4h44HSK61qzRA" target="_blank" rel="noopener noreferrer">Ver ubicación</a>
+      <a data-action="gracias-mapa" href="https://maps.app.goo.gl/nKTV4h44HSK61qzRA" target="_blank" rel="noopener noreferrer">Ver ubicación</a>
     </footer>
   </main>
+  <script>
+    // Página con datos de reserva. Nunca incluir URL, campos ni texto del documento.
+    document.addEventListener('click', e => {
+      const action = e.target.closest('[data-action]')?.dataset.action;
+      if (!action) return;
+      let campaign;
+      try {
+        const value = sessionStorage.getItem('gs:origen');
+        if (/^(instagram|tiktok|facebook|google)_(transferencias|seguros|inmuebles|gestoria|asesoramiento)$/.test(value)) campaign = value;
+      } catch { /* Almacenamiento bloqueado. */ }
+      const record = (event, element) => fetch('/api/analytics/event', {
+        method: 'POST', keepalive: true, referrerPolicy: 'no-referrer', credentials: 'omit',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ event, element, page: '/gracias-reserva', campaign })
+      }).catch(() => {});
+      record('button_click', action);
+      if (action === 'gracias-whatsapp') record('whatsapp_intent', 'general');
+    }, { capture: true, passive: true });
+  </script>
 </body>
 </html>

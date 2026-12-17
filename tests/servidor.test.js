@@ -149,10 +149,12 @@ test('Servidor HTTP local con SQLite aislada y servicios externos desactivados',
   });
 
   await t.test('Sin sesión se deniega el acceso a la bandeja y al código privado', async () => {
-    for (const route of ['/private/inbox.js', '/private/requests.js', '/tests/servidor.test.js']) {
+    for (const route of ['/private/inbox.js', '/private/daily-report.js', '/private/requests.js', '/tests/servidor.test.js']) {
       assert.equal((await get(route)).status, 404);
     }
     await api('/api/admin/inbox', 'GET', undefined, '', 401);
+    await api('/api/admin/daily-report', 'GET', undefined, '', 401);
+    await api('/api/admin/daily-report/social', 'PUT', {}, '', 401);
     await api('/api/admin/inbox/search', 'POST', {}, '', 401);
     await api('/api/admin/inbox/contact/1', 'GET', undefined, '', 401);
     await api('/api/admin/inbox/contact/1', 'PUT', {}, '', 401);
@@ -168,12 +170,12 @@ test('Servidor HTTP local con SQLite aislada y servicios externos desactivados',
       { price: 350000 }]
   ]) {
     await t.test('Alta, reintento y conflicto en ' + route, async () => {
-      const body = { requestId: randomUUID(), ...contents };
+      const body = { requestId: randomUUID(), ...contents, campaign: 'tiktok_transferencias' };
       const first = await api(route, 'POST', body);
       assert.equal(first.data.ok, true);
       assert.equal(first.data.duplicate, false);
       assert.ok(first.data[field] > 0);
-      const retry = await api(route, 'POST', body);
+      const retry = await api(route, 'POST', { ...body, campaign: 'facebook_seguros' });
       assert.equal(retry.data.duplicate, true);
       assert.equal(retry.data[field], first.data[field]);
       await api(route, 'POST', { ...body, ...changed }, '', 409);
@@ -192,7 +194,7 @@ test('Servidor HTTP local con SQLite aislada y servicios externos desactivados',
     assert.equal(retry.data.duplicate, true);
   });
 
-  await t.test('Los fallos de aviso conservan el contacto y el seguimiento requiere sesión vigente', async () => {
+  await t.test('Los fallos de aviso conservan el contacto y el seguimiento requiere sesión vigente', async t => {
     const login = await api('/api/auth/login', 'POST', credentials);
     assert.match(login.headers.get('set-cookie'), /HttpOnly/i);
     const cookie = login.headers.get('set-cookie').split(';')[0];
@@ -211,6 +213,41 @@ test('Servidor HTTP local con SQLite aislada y servicios externos desactivados',
     await api(route, 'PUT', update, cookie, 409);
     const updated = await api('/api/admin/inbox', 'GET', undefined, cookie);
     assert.equal(updated.data.metrics.hired, 1);
+    await t.test('Informe privado, atribución sin duplicar, fechas y carga manual', async () => {
+      const endpoint = '/api/admin/daily-report';
+      for (const body of [
+        { event:'button_click', element:'nombre-libre' },
+        { event:'otro', element:'texto' },
+        { event:'calendar_booking', element:'calendly', page:'/gracias-reserva' }
+      ]) await api('/api/analytics/event', 'POST', body, '', 400);
+      await api('/api/analytics/event', 'POST', { event:'button_click', element:'enviar-contacto', page:'/?correo=secreto' });
+      await api('/api/analytics/event', 'POST', { event:'calendar_booking', element:'calendly', page:'/agendar-cita' });
+      await api('/api/analytics/event', 'POST', { event:'campaign_entry', element:'tiktok_transferencias' });
+      await api('/api/analytics/event', 'POST', { event:'whatsapp_intent', element:'general', campaign:'tiktok_transferencias' });
+      const yesterday = await api(endpoint, 'GET', undefined, cookie);
+      assert.match(yesterday.headers.get('cache-control'), /no-store/);
+      const date = yesterday.data.today;
+      assert.ok(yesterday.data.date < date);
+      const { data } = await api(endpoint + '?date=' + date, 'GET', undefined, cookie);
+      assert.equal(data.metrics.inquiries, 2);
+      assert.equal(data.metrics.hired, 1);
+      assert.equal(data.metrics.pending, 1);
+      assert.equal(data.metrics.bookings, 1);
+      assert.equal(data.metrics.whatsapp, 2);
+      assert.equal(data.partial, true);
+      assert.deepEqual(data.buttons, [{ page:'/', element:'enviar-contacto', total:1 }]);
+      assert.deepEqual(data.campaigns[0], { campaign:'tiktok_transferencias', entries:1, inquiries:2, whatsapp:1, hired:1 });
+      assert.doesNotMatch(JSON.stringify(data), /prueba@|Persona ficticia|secreto|5491100|Seguimiento de prueba|facebook_seguros/);
+      const values = { date, network:'instagram', source:'api', views:1500, reach:90, interactions:0, followers:null, messages:1 };
+      const saved = await api(endpoint + '/social', 'PUT', values, cookie);
+      assert.equal(saved.data.social[0].source, 'manual');
+      assert.equal(saved.data.social[0].interactions, 0);
+      assert.equal(saved.data.social[1].views, null);
+      for (const patch of [{date:'2020-12-01'}, {network:'__proto__'}, {views:-1}, {reach:'hola'}, {messages:1.5}]) {
+        await api(endpoint + '/social', 'PUT', { ...values, ...patch }, cookie, 400);
+      }
+      await api(endpoint + '?date=sin-fecha', 'GET', undefined, cookie, 400);
+    });
     await api('/api/auth/logout', 'POST', {}, cookie);
     await api(route, 'GET', undefined, cookie, 401);
   });

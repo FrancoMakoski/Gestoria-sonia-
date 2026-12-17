@@ -8202,19 +8202,19 @@ a:hover {
 .gestoria-inmobiliaria-sale-cover {
     background: linear-gradient(180deg, rgba(14, 29, 56, 0.18) 0%, rgba(14, 29, 56, 0.56) 100%),
     radial-gradient(circle at 18% 18%, rgba(255, 255, 255, 0.18) 0%, rgba(255, 255, 255, 0) 26%),
-    url('../img/services/inmuebles-cover.jpg?v=20261217-192923');
+    url('../img/services/inmuebles-cover.jpg?v=20261217-222826');
 }
 
 .gestoria-inmobiliaria-rental-cover {
     background: linear-gradient(180deg, rgba(14, 29, 56, 0.18) 0%, rgba(14, 29, 56, 0.56) 100%),
     radial-gradient(circle at 18% 18%, rgba(255, 255, 255, 0.18) 0%, rgba(255, 255, 255, 0) 26%),
-    url('../img/services/inmuebles-cover.jpg?v=20261217-192923');
+    url('../img/services/inmuebles-cover.jpg?v=20261217-222826');
 }
 
 .seguro-brand-cover {
     background: linear-gradient(180deg, rgba(14, 29, 56, 0.2) 0%, rgba(14, 29, 56, 0.6) 100%),
     radial-gradient(circle at 18% 18%, rgba(201, 166, 107, 0.18) 0%, rgba(201, 166, 107, 0) 26%),
-    url('../img/services/seguros-cover.jpg?v=20261217-192923');
+    url('../img/services/seguros-cover.jpg?v=20261217-222826');
 }
 
 .seguro-brand-cover .transfer-quote-cover-content strong {
