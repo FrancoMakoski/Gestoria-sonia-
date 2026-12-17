@@ -39,6 +39,14 @@ test('Las siete fichas de automotor regresan al listado y los accesos del inicio
   }
 });
 
+test('La portada, la reserva y la ficha distinguen la llamada gratis del asesoramiento posterior', () => {
+  for (const file of ['index.html', 'agendar-cita.html', 'asesoramiento-automotor.html']) {
+    const body = active(file).split(/<body\b[^>]*>/i)[1].replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ');
+    assert.match(body, /llamada inicial.{0,50}(gratis|gratuita)/i, file);
+    assert.match(body, /asesoramiento posterior.{0,20}\$20\.000/i, file);
+  }
+});
+
 test('Las etiquetas de campaña se cuentan una vez por sesión y no incluyen texto del visitante', async () => {
   const analytics = read('js/site.js');
   const source = analytics.slice(analytics.indexOf('function trackCampaignEntry()'), analytics.indexOf('function initAnalyticsTracking()'));

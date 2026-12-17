@@ -168,7 +168,7 @@ const STATIC_PAGE_CONFIG = {
   'agendar-cita.html': {
     title: 'Agendar cita en Gestoría Sonia | Jardín América',
     description:
-      'Agendá una llamada inicial gratuita de 30 minutos con Gestoría Sonia para orientar tu trámite. El asesoramiento y las gestiones se cotizan aparte.',
+      'Agendá una primera llamada gratuita de 30 minutos con Gestoría Sonia. Si decidís continuar, el asesoramiento posterior cuesta $20.000.',
     imagePath: '/img/team/sonia.jpeg',
     sitemap: true,
   },

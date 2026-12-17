@@ -692,9 +692,9 @@ const GESTORIA_SERVICE_DETAILS = {
         title: 'Opciones de consulta',
         prices: [
           { label: 'Llamada inicial de 30 minutos', value: 'Gratis' },
-          { label: 'Asesoramiento personalizado', value: '$20.000' }
+          { label: 'Asesoramiento posterior', value: '$20.000' }
         ],
-        note: 'La llamada inicial sirve para conocer tu caso y orientarte. Antes de contratar el asesoramiento, confirmá por WhatsApp qué incluye y cuánto cuesta.'
+        note: 'En la primera llamada nos contás tu caso y te orientamos sin cargo. Solo pagás el asesoramiento si decidís continuar después de la llamada.'
       },
       {
         title: 'Medios de pago',
