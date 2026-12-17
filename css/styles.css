@@ -1564,12 +1564,6 @@ body.home-service-modal-open {
     transition: color 0.2s ease, border-color 0.2s ease, background 0.2s ease, transform 0.2s ease;
 }
 
-.home-service-modal-list a::after {
-    content: '>';
-    color: var(--gold-ink);
-    font-weight: 800;
-}
-
 .home-service-modal-list a:hover {
     color: var(--navy);
     border-color: rgba(var(--accent-rgb),0.35);
@@ -1595,19 +1589,6 @@ body.home-service-modal-open {
 .services-empty-state p {
     color: var(--gray-500);
     font-size: 14px;
-}
-
-.transfer-quote-cover {
-    background: linear-gradient(180deg, rgba(10,8,7,0.18) 0%, rgba(10,8,7,0.42) 100%),
-    radial-gradient(circle at 18% 18%, rgba(255,255,255,0.14) 0%, rgba(255,255,255,0) 26%),
-    url('../img/services/transferencia-cover.png?v=20261217-192923');
-    background-position: center center;
-    background-repeat: no-repeat;
-    background-size: cover;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 24px;
 }
 
 .transfer-quote-cover-content {
@@ -1956,83 +1937,6 @@ body.home-service-modal-open {
 
 .seguro-consulta-grid > div {
     min-width: 0;
-}
-
-.transfer-service-card .service-card-body h3 {
-    margin-bottom: 16px;
-}
-
-.transfer-service-card .service-card-body p {
-    max-width: 360px;
-}
-
-.domain-report-cover {
-    background: linear-gradient(180deg, rgba(10,8,7,0.18) 0%, rgba(10,8,7,0.42) 100%),
-    radial-gradient(circle at 18% 18%, rgba(255,255,255,0.18) 0%, rgba(255,255,255,0) 26%),
-    url('../img/services/informes-cover.png?v=20261217-192923');
-    background-position: center center;
-    background-repeat: no-repeat;
-    background-size: cover;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 24px;
-}
-
-.gestoria-sale-cover,
-.gestoria-documents-cover,
-.gestoria-zero-cover,
-.gestoria-registral-cover,
-.gestoria-guidance-cover {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 24px;
-}
-
-.gestoria-sale-cover {
-    background: linear-gradient(180deg, rgba(10,8,7,0.16) 0%, rgba(10,8,7,0.38) 100%),
-    radial-gradient(circle at 18% 18%, rgba(255,255,255,0.18) 0%, rgba(255,255,255,0) 26%),
-    url('../img/services/denuncia-venta-cover.png?v=20261217-192923');
-    background-position: center center;
-    background-repeat: no-repeat;
-    background-size: cover;
-}
-
-.gestoria-documents-cover {
-    background: linear-gradient(180deg, rgba(10,8,7,0.16) 0%, rgba(10,8,7,0.36) 100%),
-    radial-gradient(circle at 18% 18%, rgba(255,255,255,0.16) 0%, rgba(255,255,255,0) 26%),
-    url('../img/services/cedula-titulo-cover.png?v=20261217-192923');
-    background-position: center center;
-    background-repeat: no-repeat;
-    background-size: cover;
-}
-
-.gestoria-zero-cover {
-    background: linear-gradient(180deg, rgba(10,8,7,0.16) 0%, rgba(10,8,7,0.34) 100%),
-    radial-gradient(circle at 18% 18%, rgba(255,255,255,0.18) 0%, rgba(255,255,255,0) 26%),
-    url('../img/services/inscripcion-0km-cover.png?v=20261217-192923');
-    background-position: center center;
-    background-repeat: no-repeat;
-    background-size: cover;
-}
-
-.gestoria-registral-cover {
-    background: linear-gradient(180deg, rgba(10,8,7,0.16) 0%, rgba(10,8,7,0.38) 100%),
-    radial-gradient(circle at 18% 18%, rgba(255,255,255,0.16) 0%, rgba(255,255,255,0) 26%),
-    url('../img/services/prendas-registrales-cover.png?v=20261217-192923');
-    background-position: center center;
-    background-repeat: no-repeat;
-    background-size: cover;
-}
-
-.gestoria-guidance-cover {
-    background: linear-gradient(180deg, rgba(10,8,7,0.16) 0%, rgba(10,8,7,0.36) 100%),
-    radial-gradient(circle at 18% 18%, rgba(255,255,255,0.16) 0%, rgba(255,255,255,0) 26%),
-    url('../img/services/asesoramiento-cover.png?v=20261217-192923');
-    background-position: center center;
-    background-repeat: no-repeat;
-    background-size: cover;
 }
 
 .service-card-badge {
@@ -3441,12 +3345,6 @@ body.home-service-modal-open {
     color: #3d352d;
     font-size: 13px;
     font-weight: 800;
-}
-
-.gestoria-service-backlink::before {
-    content: '\2039';
-    font-size: 16px;
-    line-height: 1;
 }
 
 .gestoria-service-crumb-divider,
@@ -8727,6 +8625,7 @@ a:hover {
 }
 
 /* Áreas y equipo */
+#servicios { scroll-margin-top: 90px; }
 .home-areas {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 255px), 1fr));

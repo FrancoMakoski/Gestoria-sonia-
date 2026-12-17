@@ -34,8 +34,6 @@ const SERVICE_PAGES = [
     serviceId: 'transferencias',
     serviceName: 'Transferencia automotor',
     serviceType: 'Gestoría del automotor',
-    parentName: 'Gestoría del automotor',
-    parentPath: 'gestoria.html',
     homeLabel: 'Volver a servicios',
     title: 'Transferencia automotor en Jardín América | Gestoría Sonia',
     description:
@@ -48,8 +46,6 @@ const SERVICE_PAGES = [
     serviceId: 'informe-dominio',
     serviceName: 'Informe de dominio automotor',
     serviceType: 'Gestoría del automotor',
-    parentName: 'Gestoría del automotor',
-    parentPath: 'gestoria.html',
     homeLabel: 'Volver a servicios',
     title: 'Informe de dominio automotor | Gestoría Sonia',
     description:
@@ -62,8 +58,6 @@ const SERVICE_PAGES = [
     serviceId: 'denuncia-venta',
     serviceName: 'Denuncia de venta del automotor',
     serviceType: 'Gestoría del automotor',
-    parentName: 'Gestoría del automotor',
-    parentPath: 'gestoria.html',
     homeLabel: 'Volver a servicios',
     title: 'Denuncia de venta del automotor | Gestoría Sonia',
     description:
@@ -76,8 +70,6 @@ const SERVICE_PAGES = [
     serviceId: 'cedula-titulo',
     serviceName: 'Cédula y título del automotor',
     serviceType: 'Gestoría del automotor',
-    parentName: 'Gestoría del automotor',
-    parentPath: 'gestoria.html',
     homeLabel: 'Volver a servicios',
     title: 'Cédula y título del automotor | Gestoría Sonia',
     description:
@@ -90,8 +82,6 @@ const SERVICE_PAGES = [
     serviceId: 'inscripcion-0km',
     serviceName: 'Inscripción 0 km',
     serviceType: 'Gestoría del automotor',
-    parentName: 'Gestoría del automotor',
-    parentPath: 'gestoria.html',
     homeLabel: 'Volver a servicios',
     title: 'Inscripción 0 km | Gestoría Sonia',
     description:
@@ -104,8 +94,6 @@ const SERVICE_PAGES = [
     serviceId: 'prendas-registrales',
     serviceName: 'Prendas y trámites registrales',
     serviceType: 'Gestoría del automotor',
-    parentName: 'Gestoría del automotor',
-    parentPath: 'gestoria.html',
     homeLabel: 'Volver a servicios',
     title: 'Prendas y trámites registrales | Gestoría Sonia',
     description:
@@ -118,8 +106,6 @@ const SERVICE_PAGES = [
     serviceId: 'asesoramiento',
     serviceName: 'Asesoramiento de gestoría del automotor',
     serviceType: 'Gestoría del automotor',
-    parentName: 'Gestoría del automotor',
-    parentPath: 'gestoria.html',
     homeLabel: 'Volver a servicios',
     title: 'Asesoramiento de gestoría del automotor | Gestoría Sonia',
     description:
@@ -204,13 +190,6 @@ const STATIC_PAGE_CONFIG = {
   },
   'defensa-del-consumidor.html': {
     imagePath: '/img/site-icon.png',
-    sitemap: true,
-  },
-  'gestoria.html': {
-    title: 'Gestoría del automotor en Jardín América | Gestoría Sonia',
-    description:
-      'Transferencias, informes de dominio, cédulas, títulos, 0 km, prendas y trámites registrales en Jardín América, Misiones.',
-    imagePath: '/img/services/gestoria-cover.jpg',
     sitemap: true,
   },
   'gestoria-inmobiliaria.html': {
@@ -543,16 +522,13 @@ function findServiceMountRange(contents) {
   return null;
 }
 
-/**
- * Reescribe el link "Volver a servicios" a partir de parentPath/homeLabel.
- *
- * Antes estaba hardcodeado en cada plantilla y se desincronizo: la plantilla
- * inmobiliaria apuntaba bien pero la de automotor seguia apuntando a "autos"
- * (el listado de vehiculos en venta), contradiciendo al breadcrumb estructurado
- * de la misma pagina. Generarlo desde la config evita que vuelva a pasar.
- */
+// Las fichas sin página de categoría regresan a la sección de servicios del inicio.
+function serviceBacklink(servicePage) {
+  return servicePage.parentPath ? cleanPath(servicePage.parentPath).slice(1) : '/#servicios';
+}
+
 function replaceServiceBacklink(contents, servicePage) {
-  const href = cleanPath(servicePage.parentPath).slice(1) || '/';
+  const href = serviceBacklink(servicePage);
   const nuevo =
     `<a href="${escapeHtml(href)}" class="gestoria-service-backlink">${escapeHtml(servicePage.homeLabel)}</a>`;
 
@@ -570,7 +546,7 @@ function replaceServiceMount(contents, servicePage, prerenderedHtml) {
     '  <div',
     '    id="gestoria-service-detail-mount"',
     `    data-service-id="${escapeHtml(servicePage.serviceId)}"`,
-    `    data-service-home="${escapeHtml(cleanPath(servicePage.parentPath).slice(1) || '/')}"`,
+    `    data-service-home="${escapeHtml(serviceBacklink(servicePage))}"`,
     `    data-service-home-label="${escapeHtml(servicePage.homeLabel)}">`,
   ].join('\n');
 
@@ -646,7 +622,7 @@ function buildPageConfig() {
         webPageType: 'WebPage',
         breadcrumb: [
           { name: 'Inicio', path: '/' },
-          { name: servicePage.parentName, path: cleanPath(servicePage.parentPath) },
+          ...(servicePage.parentPath ? [{ name: servicePage.parentName, path: cleanPath(servicePage.parentPath) }] : []),
           { name: servicePage.serviceName, path: cleanPath(servicePage.filename) },
         ],
         servicePage,
@@ -681,15 +657,8 @@ function buildPageConfig() {
     webPageType: 'WebPage',
     breadcrumb: [
       { name: 'Inicio', path: '/' },
-      { name: 'Gestoría del automotor', path: '/autos.html' },
+      { name: 'Transferencia automotor', path: '/transferencia-automotor.html' },
       { name: 'Cotizar transferencia', path: '/cotizar-transferencia.html' },
-    ],
-  };
-  pageConfig['gestoria.html'].schemas = {
-    webPageType: 'WebPage',
-    breadcrumb: [
-      { name: 'Inicio', path: '/' },
-      { name: 'Gestoría del automotor', path: '/autos.html' },
     ],
   };
   pageConfig['gestoria-inmobiliaria.html'].schemas = {

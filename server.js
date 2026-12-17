@@ -1029,6 +1029,10 @@ async function serveStatic(req, res, pathname) {
     throw createHttpError(405, 'Metodo no permitido.');
   }
 
+  if (['/gestoria', '/gestoria.html', '/gestoria/'].includes(pathname)) {
+    redirectCleanUrl(req, res, '/', '#servicios');
+    return;
+  }
   if (['/liderar-seguros', '/liderar-seguros.html', '/liderar-seguros/'].includes(pathname)) {
     redirectCleanUrl(req, res, '/seguros');
     return;
@@ -1201,10 +1205,11 @@ function getStaticAsset(filePath, stat) {
   return entry;
 }
 
-function redirectCleanUrl(req, res, cleanPath) {
+function redirectCleanUrl(req, res, cleanPath, hash = '') {
   const url = new URL(req.url, `http://${req.headers.host || `127.0.0.1:${PORT}`}`);
   url.pathname = cleanPath || '/';
-  res.writeHead(301, { Location: `${url.pathname}${url.search}` });
+  url.hash = hash;
+  res.writeHead(301, { Location: `${url.pathname}${url.search}${url.hash}` });
   res.end();
 }
 

@@ -864,7 +864,7 @@ const SERVICE_PAGE_METADATA = {
     metaTitle: 'Transferencia automotor en Jardín América | Gestoría Sonia',
     metaDescription: 'Transferencia de autos y motos en Jardín América, Misiones. Requisitos, costos orientativos y acompañamiento con Gestoría Sonia.',
     imagePath: 'img/services/transferencia-cover.jpg',
-    serviceHome: 'gestoria',
+    serviceHome: '/#servicios',
     serviceHomeLabel: 'Volver a servicios'
   },
   'informe-dominio': {
@@ -872,7 +872,7 @@ const SERVICE_PAGE_METADATA = {
     metaTitle: 'Informe de dominio automotor | Gestoría Sonia',
     metaDescription: 'Pedí el informe de dominio histórico o actual de un auto o moto antes de comprarlo. Verificá titular, deudas y embargos con Gestoría Sonia en Misiones.',
     imagePath: 'img/services/informes-cover.png',
-    serviceHome: 'gestoria',
+    serviceHome: '/#servicios',
     serviceHomeLabel: 'Volver a servicios'
   },
   'denuncia-venta': {
@@ -880,7 +880,7 @@ const SERVICE_PAGE_METADATA = {
     metaTitle: 'Denuncia de venta del automotor | Gestoría Sonia',
     metaDescription: 'Hacé la denuncia de venta de tu auto o moto y dejá de responder por el vehículo. Trámite ante el Registro con acompañamiento en Jardín América, Misiones.',
     imagePath: 'img/services/denuncia-venta-cover.png',
-    serviceHome: 'gestoria',
+    serviceHome: '/#servicios',
     serviceHomeLabel: 'Volver a servicios'
   },
   'cedula-titulo': {
@@ -888,7 +888,7 @@ const SERVICE_PAGE_METADATA = {
     metaTitle: 'Cédula y título del automotor | Gestoría Sonia',
     metaDescription: 'Cédula verde, título del automotor, duplicados y cédula digital en Mi Argentina. Gestionamos la documentación de tu vehículo en Jardín América, Misiones.',
     imagePath: 'img/services/cedula-titulo-cover.png',
-    serviceHome: 'gestoria',
+    serviceHome: '/#servicios',
     serviceHomeLabel: 'Volver a servicios'
   },
   'inscripcion-0km': {
@@ -896,7 +896,7 @@ const SERVICE_PAGE_METADATA = {
     metaTitle: 'Inscripción 0 km | Gestoría Sonia',
     metaDescription: 'Patenta tu auto o moto 0 km con Gestoría Sonia. Inscripción inicial y documentación registral en Jardín América, Misiones.',
     imagePath: 'img/services/inscripcion-0km-cover.png',
-    serviceHome: 'gestoria',
+    serviceHome: '/#servicios',
     serviceHomeLabel: 'Volver a servicios'
   },
   'prendas-registrales': {
@@ -904,7 +904,7 @@ const SERVICE_PAGE_METADATA = {
     metaTitle: 'Prendas y trámites registrales | Gestoría Sonia',
     metaDescription: 'Cancelación de prenda, regularizaciones y trámites registrales del automotor. Gestión ante el Registro con seguimiento local en Jardín América, Misiones.',
     imagePath: 'img/services/prendas-registrales-cover.png',
-    serviceHome: 'gestoria',
+    serviceHome: '/#servicios',
     serviceHomeLabel: 'Volver a servicios'
   },
   asesoramiento: {
@@ -912,7 +912,7 @@ const SERVICE_PAGE_METADATA = {
     metaTitle: 'Asesoramiento de gestoría del automotor | Gestoría Sonia',
     metaDescription: '¿Comprás o vendés un vehículo? Te asesoramos sobre requisitos, formularios y costos del trámite, con atención personalizada en Jardín América, Misiones.',
     imagePath: 'img/services/asesoramiento-cover.png',
-    serviceHome: 'gestoria',
+    serviceHome: '/#servicios',
     serviceHomeLabel: 'Volver a servicios'
   },
   'boleto-compra-venta': {
@@ -1022,7 +1022,6 @@ document.addEventListener('DOMContentLoaded', async () => {
   initQuienesReadMore();
   initHomeReviews();
   initHomeServiceDropdowns();
-  initGestoriaServiceGallery();
   initGestoriaServicePage();
   initAnalyticsTracking();
   await initPublicServiceVisibility();
@@ -1126,6 +1125,9 @@ async function initPublicServiceVisibility() {
       if (card === detailMount) return;
       card.hidden = disabledIds.has(card.dataset.serviceId);
     });
+    for (const [id, service] of Object.entries(SERVICE_PAGE_METADATA)) {
+      if (disabledIds.has(id)) pausedServicePaths.add(service.pagePath);
+    }
     renderServicesEmptyState(serviceCards);
     applyFeatureVisibility(disabledIds);
     if (disabledIds.has('transferencias') && getCurrentPageFile() === 'cotizar-transferencia') {
@@ -1248,7 +1250,7 @@ function renderServicesEmptyState(serviceCards) {
 }
 
 function renderDisabledServicePage(mount) {
-  const home = mount.dataset.serviceHome || 'gestoria';
+  const home = mount.dataset.serviceHome || '/#servicios';
   const label = mount.dataset.serviceHomeLabel || 'Volver a servicios';
   const crumbCurrent = document.getElementById('gestoria-service-crumb-current');
   const backLink = document.querySelector('.gestoria-service-backlink');
@@ -1901,62 +1903,6 @@ function bindDetailGallery() {
   });
 }
 
-function initGestoriaServiceGallery() {
-  const stage = document.querySelector('[data-gestoria-service-stage]');
-  const emptyState = document.querySelector('[data-gestoria-service-empty]');
-  const triggers = Array.from(document.querySelectorAll('[data-gestoria-service-trigger]'));
-  const panels = Array.from(document.querySelectorAll('[data-gestoria-service-panel]'));
-
-  if (!stage || !emptyState || !triggers.length || !panels.length) return;
-
-  const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  let activeServiceId = '';
-
-  const scrollStageIntoView = () => {
-    const bounds = stage.getBoundingClientRect();
-    const isVisibleEnough = bounds.top >= 100 && bounds.top <= window.innerHeight * 0.45;
-    if (isVisibleEnough) return;
-
-    stage.scrollIntoView({
-      behavior: prefersReducedMotion ? 'auto' : 'smooth',
-      block: 'start'
-    });
-  };
-
-  const setActiveService = serviceId => {
-    activeServiceId = serviceId || '';
-
-    triggers.forEach(trigger => {
-      const isActive = trigger.dataset.gestoriaServiceTrigger === activeServiceId;
-      trigger.classList.toggle('is-active', isActive);
-      trigger.setAttribute('aria-expanded', String(isActive));
-    });
-
-    panels.forEach(panel => {
-      panel.hidden = panel.dataset.gestoriaServicePanel !== activeServiceId;
-    });
-
-    emptyState.hidden = Boolean(activeServiceId);
-  };
-
-  triggers.forEach(trigger => {
-    trigger.addEventListener('click', () => {
-      const targetServiceId = trigger.dataset.gestoriaServiceTrigger || '';
-      const nextServiceId = activeServiceId === targetServiceId ? '' : targetServiceId;
-      setActiveService(nextServiceId);
-      if (nextServiceId) {
-        requestAnimationFrame(scrollStageIntoView);
-      }
-    });
-  });
-
-  const params = new URLSearchParams(window.location.search);
-  const requestedService = params.get('servicio') || '';
-  const requestedPanelExists = panels.some(panel => panel.dataset.gestoriaServicePanel === requestedService);
-
-  setActiveService(requestedPanelExists ? requestedService : '');
-}
-
 function initGestoriaServicePage() {
   const mount = document.getElementById('gestoria-service-detail-mount');
   if (!mount) return;
@@ -1971,7 +1917,7 @@ function initGestoriaServicePage() {
     mount.dataset.serviceHome ||
     (currentPage === 'gestoria-inmobiliaria-servicio'
       ? 'gestoria-inmobiliaria'
-      : 'gestoria');
+      : '/#servicios');
   const fallbackHomeLabel =
     mount.dataset.serviceHomeLabel ||
     (fallbackHome === 'gestoria-inmobiliaria'
@@ -1993,7 +1939,7 @@ function initGestoriaServicePage() {
     mount.innerHTML = `
       <section class="gestoria-service-page-error">
         <h2>Servicio no encontrado</h2>
-        <p>El enlace no coincide con un tramite disponible. Volve a la galeria y elegi el servicio que queres revisar.</p>
+        <p>Este enlace no corresponde a un trámite disponible. Elegí otro servicio desde el menú.</p>
         <a href="${fallbackHome}" class="btn btn-dark">${fallbackHomeLabel}</a>
       </section>
     `;
@@ -2520,6 +2466,7 @@ async function initHomeReviews() {
   grid.append(...fresh);
 }
 
+const pausedServicePaths = new Set();
 const SERVICE_MODAL_GROUPS = {
   gestoria: {
     title: 'Gestor&iacute;a del automotor',
@@ -2591,12 +2538,11 @@ function initHomeServiceDropdowns() {
   };
 
   const openModal = ({ title, links, toggle }) => {
-    if (links.length === 0) return;
-
     activeToggle = toggle;
     modalTitle.innerHTML = title || 'Servicios';
     modalList.innerHTML = '';
 
+    if (!links.length) modalList.textContent = 'Por el momento no hay trámites disponibles en esta sección.';
     links.forEach(link => {
       const item = Array.isArray(link) ? document.createElement('a') : link.cloneNode(true);
       if (Array.isArray(link)) {
@@ -2651,7 +2597,7 @@ function initHomeServiceDropdowns() {
       if (activeToggle) activeToggle.setAttribute('aria-expanded', 'false');
       openModal({
         title: group.title,
-        links: group.links,
+        links: group.links.filter(([path]) => !pausedServicePaths.has(path)),
         toggle: trigger
       });
     });
@@ -2662,7 +2608,18 @@ function initHomeServiceDropdowns() {
   });
 
   document.addEventListener('keydown', event => {
-    if (event.key === 'Escape' && !modal.hidden) closeModal();
+    if (modal.hidden) return;
+    if (event.key === 'Escape') closeModal();
+    if (event.key !== 'Tab') return;
+    const items = modalPanel.querySelectorAll('button, a[href]');
+    const first = items[0], last = items[items.length - 1];
+    if (event.shiftKey && [first, modalPanel].includes(document.activeElement)) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first.focus();
+    }
   });
 }
 
@@ -2757,9 +2714,9 @@ function initNavbar() {
       : null);
 
   if (currentServiceMeta?.serviceHome) {
-    currentSection = currentServiceMeta.serviceHome;
+    currentSection = currentServiceMeta.serviceHome === 'gestoria-inmobiliaria' ? 'gestoria-inmobiliaria' : 'gestoria';
     current = currentServiceMeta.pagePath || current;
-  } else if (currentPage === 'gestoria' || currentPage === 'gestoria-inmobiliaria') {
+  } else if (currentPage === 'gestoria-inmobiliaria') {
     currentSection = currentPage;
   }
 

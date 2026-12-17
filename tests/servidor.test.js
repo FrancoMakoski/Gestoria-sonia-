@@ -107,7 +107,9 @@ test('Servidor HTTP local con SQLite aislada y servicios externos desactivados',
       assert.match(map.headers.get('content-type'), /application\/xml/);
       const xml = await map.text();
       assert.equal(xml.includes('/mercado</loc>'), enabled);
-      assert.match(xml, /\/gestoria<\/loc>/);
+      assert.doesNotMatch(xml, /\/gestoria(?:\.html|\/)?<\/loc>/);
+      assert.match(xml, /\/gestoria-inmobiliaria<\/loc>/);
+      assert.match(xml, /\/transferencia-automotor<\/loc>/);
       assert.doesNotMatch(xml, /\/liderar-seguros<\/loc>/);
       assert.equal((await get('/mercado')).headers.has('x-robots-tag'), !enabled);
     }
@@ -120,10 +122,24 @@ test('Servidor HTTP local con SQLite aislada y servicios externos desactivados',
       await api('/api/analytics/event', 'POST', { event, element: 'mensaje libre' }, '', 400);
     }
   });
-  await t.test('La página de automotor existe y la dirección anterior de seguros redirige', async () => {
-    const services = await get('/gestoria');
-    assert.equal(services.status, 200);
-    assert.match(await services.text(), /transferencia-automotor/);
+  await t.test('El antiguo listado de automotor lleva a los servicios y las fichas siguen accesibles', async () => {
+    assert.match(await (await get('/')).text(), /id="servicios"/);
+    for (const route of ['/gestoria', '/gestoria.html', '/gestoria/']) {
+      for (const query of ['', '?origen=prueba&campana=auto%200km']) {
+        const redirect = await get(route + query);
+        assert.equal(redirect.status, 301);
+        assert.equal(redirect.headers.get('location'), '/' + query + '#servicios');
+      }
+    }
+    for (const route of [
+      '/transferencia-automotor', '/informe-de-dominio', '/denuncia-de-venta',
+      '/cedula-y-titulo-automotor', '/inscripcion-0km', '/prendas-y-tramites-registrales',
+      '/asesoramiento-automotor', '/cotizar-transferencia', '/gestoria-inmobiliaria'
+    ]) {
+      assert.equal((await get(route)).status, 200, route);
+    }
+  });
+  await t.test('La dirección anterior de seguros redirige', async () => {
     for (const route of ['/liderar-seguros', '/liderar-seguros.html', '/liderar-seguros/']) {
       const redirect = await get(route + '?origen=prueba');
       assert.equal(redirect.status, 301);

@@ -25,15 +25,25 @@ test('Todos los enlaces y recursos internos del HTML existen y los metadatos son
   }
 });
 
-test('Las siete fichas de automotor regresan al listado y los accesos del inicio son directos', () => {
-  const links = Array.from(active('gestoria.html').matchAll(/<a href="([^"]*)" class="btn btn-dark btn-sm"/g), m => m[1]);
-  assert.equal(new Set(links).size, 7);
+test('Automotor ofrece siete trámites directos y las fichas vuelven a los servicios del inicio', () => {
+  const home = active('index.html');
+  assert.equal(fs.existsSync(path.join(root, 'gestoria.html')), false);
+  assert.doesNotMatch(home, /Todos los trámites del automotor|href="gestoria"/i);
+  assert.match(home, /id="servicios"/);
+  assert.match(home, /class="home-area" data-service-modal-trigger="gestoria"/);
+  const menu = home.split('data-nav-section="gestoria"')[1].split('</ul>')[0];
+  const links = Array.from(menu.matchAll(/<a href="([^"]+)"/g), m => m[1]);
+  assert.deepEqual(links, [
+    'transferencia-automotor', 'informe-de-dominio', 'denuncia-de-venta',
+    'cedula-y-titulo-automotor', 'inscripcion-0km', 'prendas-y-tramites-registrales',
+    'asesoramiento-automotor'
+  ]);
   for (const slug of links) {
     const page = active(slug + '.html');
-    assert.match(page, /href="gestoria" class="gestoria-service-backlink"/, slug);
-    assert.match(page, /data-service-home="gestoria"/, slug);
+    assert.match(page, /href="\/#servicios" class="gestoria-service-backlink"/, slug);
+    assert.match(page, /data-service-home="\/#servicios"/, slug);
+    assert.doesNotMatch(page, /gestoriasonia\.ar\/gestoria"/, slug);
   }
-  const home = active('index.html');
   for (const url of ['cotizar-transferencia', 'cotizar-seguro', 'agendar-cita', 'cotizar-transferencia#guia']) {
     assert.ok(home.includes('href="' + url + '"'), url);
   }
@@ -50,7 +60,7 @@ test('La portada, la reserva y la ficha distinguen la llamada gratis del asesora
 test('Las tarjetas de servicios siguen siendo enlaces completos, sin filas ni flechas adicionales', () => {
   const home = active('index.html');
   const services = [...home.matchAll(/<a href="([^"]+)" class="home-area"[^>]*>([\s\S]*?)<\/a>/g)];
-  assert.deepEqual(services.map(match => match[1]), ['gestoria', 'gestoria-inmobiliaria', 'seguros', 'mercado']);
+  assert.deepEqual(services.map(match => match[1]), ['transferencia-automotor', 'gestoria-inmobiliaria', 'seguros', 'mercado']);
   for (const [, url, content] of services) {
     assert.match(content, /<h3>[^<]+<\/h3>/, url);
     assert.doesNotMatch(content, /<span|<svg|→/, url);
