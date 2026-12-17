@@ -70,7 +70,8 @@ git push origin main
 echo.
 if %errorlevel%==0 (
     echo OK - Cambios subidos correctamente.
-    echo Verifica el despliegue en el alojamiento y en gestoriasonia.ar.
+    echo Hostinger revisa main cada dos minutos y prueba los cambios.
+    echo Verifica la publicacion en https://gestoriasonia.ar/
 ) else (
     echo ERROR - Algo salio mal. Revisa tu conexion.
 )

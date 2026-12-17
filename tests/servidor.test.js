@@ -27,8 +27,16 @@ async function start(t) {
   });
 
   const credentials = { username: 'admin-prueba', password: 'Prueba!' + randomUUID() };
-  const child = fork(path.join(__dirname, '../server.js'), [], {
-    cwd: path.join(__dirname, '..'),
+  const cwd = path.join(__dirname, '..');
+  const useSocket = process.env.GS_SOCKET_TEST === '1';
+  // La ruta relativa mantiene el socket dentro del directorio de prueba sin superar
+  // el límite de longitud de Linux en alojamientos con rutas de usuario largas.
+  const socketPath = process.platform === 'win32'
+    ? '\\\\.\\pipe\\gestoria-' + randomUUID()
+    : path.relative(cwd, path.join(dir, 'http.sock'));
+  const entry = useSocket ? './transporte-unix.cjs' : '../server.js';
+  const child = fork(path.join(__dirname, entry), useSocket ? [socketPath] : [], {
+    cwd,
     execArgv: [],
     silent: true,
     env: {
@@ -44,15 +52,18 @@ async function start(t) {
   child.stdout.resume();
   let diagnostics = '';
   child.stderr.on('data', chunk => { diagnostics += chunk; });
-  const [{ port }] = await Promise.race([
+  const [address] = await Promise.race([
     once(child, 'message', { signal: AbortSignal.timeout(10000) }),
     closed.then(() => { throw new Error('El servidor no inició. ' + diagnostics); })
   ]);
-  assert.ok(Number.isInteger(port) && port > 0);
-  const base = 'http://127.0.0.1:' + port;
-  const get = (route, headers) => fetch(base + route, { headers, redirect: 'manual', signal: AbortSignal.timeout(5000) });
+  if (useSocket) assert.equal(address.socketPath, socketPath);
+  else assert.ok(Number.isInteger(address.port) && address.port > 0);
+  const request = useSocket
+    ? require('./transporte-unix.cjs').bind(null, socketPath)
+    : (route, options) => fetch('http://127.0.0.1:' + address.port + route, options);
+  const get = (route, headers) => request(route, { headers, redirect: 'manual', signal: AbortSignal.timeout(5000) });
   async function api(route, method = 'GET', body, cookie = '', status = 200) {
-    const res = await fetch(base + route, {
+    const res = await request(route, {
       method, redirect: 'manual', signal: AbortSignal.timeout(5000),
       headers: { 'Content-Type': 'application/json', cookie },
       body: JSON.stringify(body)

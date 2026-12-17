@@ -43,8 +43,17 @@ La cuenta de administrador se crea en el primer arranque y la clave se define co
 
 1. Ejecutá `npm run seo` si cambian los servicios, etiquetas o plantillas. El contenido de las nueve fichas se genera a partir de `js/site.js` y las plantillas. El servidor filtra el mapa de acuerdo con los servicios activos.
 2. Ejecutá `node scripts/cache-bust.js`, `node scripts/verificar-prerender.js` y `npm test`. Las pruebas crean su propia base temporal, separada de las consultas reales, con las conexiones a proveedores desactivadas.
-3. Revisá los archivos de la versión y respaldá la base SQLite del servidor y los archivos subidos antes de actualizar la instalación. Conservá el almacenamiento y las variables de entorno del alojamiento. Las migraciones agregan campos e índices y una tabla de seguimiento. Los registros anteriores sin clasificación aparecen como nuevos y los avisos sin información se muestran sin confirmar.
+3. Revisá los archivos y subí la versión a `main` con `scripts/subir-cambios.bat` o mediante Git. Cada dos minutos una tarea de Hostinger consulta esa rama. Si hay cambios, repite las pruebas fuera del sitio, respalda SQLite y actualiza los archivos de código. Conservá aparte el respaldo de las fotos subidas desde el panel.
 4. Verificá en el dominio publicado la portada, las siete vueltas a servicios, el acceso autenticado y las respuestas de `/sitemap.xml` y `/api/reviews`.
+
+### Publicación automática en Hostinger
+
+La tarea programada usa una copia fija de `scripts/publicar-hostinger.py` en la carpeta privada `sincronizacion/`, junto a `nodejs/`. Usa Git en modo lectura y Node 22 del alojamiento. No requiere una PC encendida. La publicación está separada del despliegue administrado de hPanel. Evitá activar ambos a la vez.
+
+- La referencia publicada queda en `actual`. Revisá `estado.json`, `publicaciones.log` y, ante un error, `error.log` y `diagnostico.log` dentro de esa carpeta. Con `python3 publicar.py --comprobar` se puede ensayar sin publicar. La opción `GS_SOCKET_TEST=1` usa un socket privado para las pruebas HTTP.
+- El proceso conserva los datos, las cargas, los archivos ocultos y la configuración del alojamiento. Guarda las tres últimas copias automáticas de SQLite en `copias/`. Si falla la comprobación de la API o de la portada después del reinicio, revierte el código y conserva la base en uso. Las migraciones deben ser compatibles con la versión anterior.
+- Para pausar, creá el archivo `pausa` en la carpeta privada. Retiralo para reanudar. Si una revisión queda en `rechazada`, corregila con un nuevo commit en `main`. Para volver a una versión anterior usá `git revert` y subí el resultado. Evitá reescribir el historial.
+- Si cambia el publicador, revisá e instalá por separado su copia privada. Las dependencias nuevas, los cambios de entorno y las modificaciones directas en archivos publicados requieren revisión en el alojamiento.
 
 ### Opiniones de clientes
 
