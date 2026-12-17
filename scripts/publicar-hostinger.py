@@ -129,10 +129,13 @@ def backup(sha):
         const db = new DatabaseSync(process.argv[1], {readOnly: true});
         backup(db, process.argv[2]).then(() => {
           db.close();
-          const copy = new DatabaseSync(process.argv[2], {readOnly: true});
+          // La copia debe poder restaurarse como un único archivo, sin WAL ni SHM.
+          const copy = new DatabaseSync(process.argv[2]);
+          const mode = copy.prepare('PRAGMA journal_mode=DELETE').get();
           const result = copy.prepare('PRAGMA integrity_check').all();
           copy.close();
-          if (result.length !== 1 || result[0].integrity_check !== 'ok') process.exit(1);
+          if (mode.journal_mode !== 'delete' || result.length !== 1 ||
+              result[0].integrity_check !== 'ok') process.exit(1);
         }).catch(() => process.exit(1));
     """, DB, path.with_suffix('.tmp'))
     path.with_suffix('.tmp').replace(path)
