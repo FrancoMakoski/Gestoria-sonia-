@@ -37,6 +37,7 @@ document.addEventListener('DOMContentLoaded', () => {
   cacheElements();
   initAutoCatalogControls();
   bindEvents();
+  elements.inbox = initInbox();
   restoreSession();
   initRendimientoTab();
   initInfoTabControls();
@@ -321,6 +322,8 @@ async function restoreSession() {
 }
 
 function showLogin() {
+  state.user = null;
+  elements.inbox.clear();
   elements.loginView.hidden = false;
   elements.dashboardView.hidden = true;
 }
@@ -329,6 +332,7 @@ function showDashboard() {
   elements.loginView.hidden = true;
   elements.dashboardView.hidden = false;
   elements.currentUser.textContent = state.user ? state.user.username : '';
+  activateTab('consultas');
 }
 
 async function refreshData() {
@@ -878,12 +882,15 @@ function renderPreviewItem(item, type, media, index = '') {
 function activateTab(tabName, reset = false) {
   elements.tabButtons.forEach(button => {
     button.classList.toggle('is-active', button.dataset.tabTarget === tabName);
+    button.setAttribute('aria-pressed', String(button.dataset.tabTarget === tabName));
   });
   elements.tabPanels.forEach(panel => {
     panel.classList.toggle('is-active', panel.dataset.tabPanel === tabName);
   });
 
   document.body.classList.toggle('cp-mode', tabName === 'rendimiento');
+  document.getElementById('stats-grid').hidden = tabName === 'consultas';
+  if (tabName === 'consultas') elements.inbox.load();
 
   if (reset && tabName === 'autos') resetAutoForm();
   if (reset && tabName === 'inmuebles') resetPropertyForm();
@@ -959,6 +966,248 @@ function showToast(message, isError = false) {
   showToast.timeoutId = window.setTimeout(() => {
     elements.toast.hidden = true;
   }, 3600);
+}
+
+// ── Consultas y seguimiento ───────────────────────────────
+function initInbox() {
+  const el = key => document.getElementById('inbox-' + key);
+  const filters = el('filters');
+  const dialog = el('dialog');
+  const edit = el('edit');
+  const saveButton = edit.querySelector('button');
+  const closeButton = el('close');
+  const statuses = { new: 'Nueva', responded: 'Respondida', hired: 'Contratada', closed: 'Cerrada' };
+  const sources = { contact: 'Contacto', transfer: 'Transferencia', withdrawal: 'Arrepentimiento' };
+  const deliveries = { sent: 'Enviado', pending: 'Pendiente', failed: 'Fallido', unknown: 'Sin confirmar' };
+  const formatter = new Intl.DateTimeFormat('es-AR', {
+    dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Argentina/Buenos_Aires'
+  });
+  const date = value => Number.isFinite(Date.parse(value)) ? formatter.format(new Date(value)) : 'Sin fecha';
+  const title = item => sources[item.source] + ' · ' + (item.code || '#' + item.id);
+  const endpoint = item => '/api/admin/inbox/' + item.source + '/' + item.id;
+  const delivery = item => item.source === 'withdrawal' ? 'Solo en el panel'
+    : 'Aviso · ' + (deliveries[item.delivery] || deliveries.unknown);
+  let page = 1;
+  let sequence = 0;
+  let selected = null;
+
+  function renderOrigins(target, counts, labels, emptyMessage) {
+    if (!Object.values(counts).some(n => n > 0)) {
+      const message = document.createElement('p');
+      message.textContent = emptyMessage;
+      el(target).replaceChildren(message);
+      return;
+    }
+    el(target).innerHTML = '<dl>' + Object.entries(labels).map(([key, label]) =>
+      `<div><dt>${label}</dt><dd>${Number(counts[key] || 0).toLocaleString('es-AR')}</dd></div>`
+    ).join('') + '</dl>';
+  }
+
+  function renderMetrics({ views, inquiries, hired, whatsapp, whatsappBySource = {}, campaigns = {} }) {
+    const ratio = (count, total) => total ? (count / total).toLocaleString('es-AR', {
+      style: 'percent', maximumFractionDigits: 2
+    }) : '—';
+    const metrics = [
+      ['Visitas', views, 'Páginas vistas'],
+      ['Consultas', inquiries, ratio(inquiries, views) + ' sobre visitas'],
+      ['Contrataciones', hired, ratio(hired, inquiries) + ' sobre consultas'],
+      ['WhatsApp', whatsapp, 'Clics registrados']
+    ];
+    el('metrics').innerHTML = metrics.map(([label, value, note]) =>
+      `<div><dt>${label}</dt><dd>${Number(value).toLocaleString('es-AR')}<small>${note}</small></dd></div>`
+    ).join('');
+    renderOrigins('whatsapp', whatsappBySource, {
+      insurance: 'Seguros', transfer: 'Transferencias', general: 'Contacto general'
+    }, 'No se registraron clics en WhatsApp en este período.');
+    renderOrigins('campaigns', campaigns, {
+      instagram_transferencias: 'Instagram · Transferencias',
+      google_transferencias: 'Google · Transferencias',
+      instagram_seguros: 'Instagram · Seguros',
+      google_seguros: 'Google · Seguros'
+    }, 'Todavía no se registraron visitas desde los enlaces de campaña.');
+    el('summary').hidden = false;
+  }
+
+  function renderRow(item) {
+    const row = document.createElement('li');
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.dataset.key = endpoint(item);
+    button.className = 'inbox-row';
+    button.setAttribute('aria-haspopup', 'dialog');
+    button.innerHTML = `
+      <span><strong>${escapeHtml(title(item))}</strong><small>${date(item.createdAt)}</small></span>
+      <span><strong>${escapeHtml(item.name || item.phone)}</strong>
+        <small>${escapeHtml(item.email || (item.name && item.phone))}</small></span>
+      <span class="inbox-subject">${escapeHtml(item.subject)}</span>
+      <span class="inbox-status" data-status="${escapeHtml(item.status)}">${escapeHtml(statuses[item.status])}</span>
+      <span class="inbox-notification" data-delivery="${escapeHtml(item.delivery)}">${escapeHtml(delivery(item))}</span>
+      <span aria-hidden="true">›</span>`;
+    button.addEventListener('click', () => openItem(item));
+    row.append(button);
+    return row;
+  }
+
+  async function load(target = page, focusKey) {
+    const request = ++sequence;
+    const params = Object.fromEntries(new FormData(filters));
+    el('count').textContent = 'Cargando consultas…';
+    el('pages').hidden = true;
+    el('list').replaceChildren();
+    try {
+      const data = await api('/api/admin/inbox/search', {
+        method: 'POST', body: JSON.stringify({ ...params, page: target })
+      });
+      if (request !== sequence) return;
+      page = data.page;
+      renderMetrics(data.metrics);
+      el('count').textContent = data.total
+        ? `${data.total} ${data.total === 1 ? 'resultado' : 'resultados'} · Hora de Argentina`
+        : 'No hay consultas que coincidan con los filtros.';
+      el('list').replaceChildren(...data.items.map(renderRow));
+      el('pages').hidden = data.pages < 2;
+      el('page').textContent = page + ' de ' + data.pages;
+      el('prev').disabled = page === 1;
+      el('next').disabled = page === data.pages;
+      if (focusKey) {
+        const row = Array.from(el('list').querySelectorAll('button')).find(b => b.dataset.key === focusKey);
+        (row || el('count')).focus();
+      }
+    } catch {
+      if (request !== sequence) return;
+      el('summary').hidden = true;
+      el('count').textContent = 'No se pudo cargar la bandeja. Probá con Actualizar.';
+    }
+  }
+
+  function renderDetail(item) {
+    const d = item.details;
+    const fields = [
+      ['Recibida', date(item.createdAt) + ' (Argentina)'],
+      ['Aviso a la gestoría', delivery(item)],
+      ['Nombre', item.name], ['Correo', item.email], ['Teléfono', item.phone]
+    ];
+    if (item.source === 'contact') fields.push(['Mensaje', item.subject]);
+    if (item.source === 'withdrawal') fields.push(
+      ['Servicio', item.subject], ['Fecha de contratación', d.contract_date],
+      ['Canal', d.origin_channel], ['Detalle', d.details]
+    );
+    if (item.source === 'transfer') fields.push(
+      ['Vehículo', d.type_label], ['Precio de compra', d.price_formatted],
+      ['Total estimado', d.total_formatted], ['Domicilio en Misiones', d.misiones_label],
+      ['Firma del vendedor', d.age_label], ['Firma del comprador', d.buyer_signature_label],
+      ['Honorarios', d.service_fee_formatted], ['Registro', d.registry_amount_formatted],
+      ['Sellado', d.stamps_formatted], ['Intereses', d.interest_formatted],
+      ['Multa', d.penalty_formatted], ['Sellado total', d.stamped_total_formatted],
+      ['Detalle del registro', d.registry_note], ['Detalle del sellado', d.sellado_note],
+      ['Aclaración', d.disclaimer]
+    );
+    if (d.page_url) fields.push(['Página', d.page_url]);
+    if (item.updatedAt) fields.push(['Último cambio', date(item.updatedAt) + ' (Argentina)']);
+    const links = [];
+    if (item.email && /^[\w.+-]+@[\w.-]+$/.test(item.email)) {
+      links.push(`<a class="btn btn-secondary" href="mailto:${item.email}">Escribir correo</a>`);
+    }
+    if (item.source === 'transfer' && /^\d{7,15}$/.test(item.phone)) {
+      links.push(`<a class="btn btn-secondary" href="https://wa.me/${item.phone}" target="_blank" rel="noopener noreferrer">Abrir WhatsApp</a>`);
+    } else if (item.phone && /^\+?[\d\s().-]+$/.test(item.phone)) {
+      links.push(`<a class="btn btn-secondary" href="tel:${item.phone.replace(/[^+\d]/g, '')}">Llamar</a>`);
+    }
+    el('detail').innerHTML = `<div class="inbox-links">${links.join('')}</div>
+      <dl>${fields.filter(([, value]) => value && value !== '-').map(([label, value]) =>
+        `<div><dt>${label}</dt><dd>${escapeHtml(value)}</dd></div>`).join('')}</dl>`;
+    field(edit, 'status').replaceChildren(...Object.entries(statuses)
+      .filter(([key]) => item.source !== 'withdrawal' || key !== 'hired')
+      .map(([key, label]) => new Option(label, key)));
+    field(edit, 'status').value = item.status;
+    field(edit, 'notes').value = item.notes;
+    edit.hidden = false;
+  }
+
+  function setSaving(saving) {
+    saveButton.disabled = saving;
+    closeButton.disabled = saving;
+    field(edit, 'status').disabled = saving;
+    field(edit, 'notes').readOnly = saving;
+  }
+
+  function closeItem() {
+    selected = null;
+    dialog.close();
+    el('detail').replaceChildren();
+    el('detail-title').textContent = 'Consulta';
+    el('feedback').textContent = '';
+    edit.reset();
+    edit.hidden = true;
+    setSaving(false);
+  }
+
+  async function openItem(row) {
+    el('detail-title').textContent = title(row);
+    el('feedback').textContent = 'Cargando datos…';
+    dialog.showModal();
+    dialog.scrollTop = 0;
+    const pending = { ...row };
+    selected = pending;
+    try {
+      const { item } = await api(endpoint(row));
+      if (selected !== pending) return;
+      selected = item;
+      el('feedback').textContent = '';
+      renderDetail(item);
+    } catch (error) {
+      if (selected === pending) el('feedback').textContent = error.message;
+    }
+  }
+
+  edit.addEventListener('submit', async event => {
+    event.preventDefault();
+    if (!selected || saveButton.disabled) return;
+    const current = selected;
+    const values = Object.fromEntries(new FormData(edit));
+    setSaving(true);
+    el('feedback').textContent = 'Guardando…';
+    try {
+      await api(endpoint(current), {
+        method: 'PUT', body: JSON.stringify({ ...values, version: current.version }),
+        signal: AbortSignal.timeout(15000)
+      });
+      if (selected !== current) return;
+      closeItem();
+      showToast('Seguimiento guardado.');
+      load(page, endpoint(current));
+    } catch (error) {
+      if (selected !== current) return;
+      setSaving(false);
+      el('feedback').textContent = error.name === 'TimeoutError' || error.name === 'TypeError'
+        ? 'No se pudo confirmar el cambio. Copiá tus notas y volvé a abrir la consulta para verificarlo.'
+        : error.message;
+    }
+  });
+
+  closeButton.addEventListener('click', closeItem);
+  dialog.addEventListener('cancel', event => { event.preventDefault(); if (!closeButton.disabled) closeItem(); });
+  el('refresh').addEventListener('click', () => load());
+  el('prev').addEventListener('click', () => load(page - 1, 'count'));
+  el('next').addEventListener('click', () => load(page + 1, 'count'));
+  filters.addEventListener('submit', event => { event.preventDefault(); load(1); });
+  filters.addEventListener('reset', () => queueMicrotask(() => { if (state.user) load(1); }));
+  filters.addEventListener('change', event => { if (event.target.tagName === 'SELECT') load(1); });
+
+  function clear() {
+    sequence++;
+    page = 1;
+    closeItem();
+    filters.reset();
+    el('list').replaceChildren();
+    el('metrics').replaceChildren();
+    el('whatsapp').replaceChildren();
+    el('campaigns').replaceChildren();
+    el('summary').hidden = true;
+    el('count').textContent = '';
+    el('pages').hidden = true;
+  }
+  return { load, clear };
 }
 
 // ── Analytics / Rendimiento ────────────────────────────────

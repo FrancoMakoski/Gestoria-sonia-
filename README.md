@@ -6,7 +6,7 @@ Sitio web para una gestoría de Jardín América (Misiones, Argentina): gestorí
 
 - **Frontend:** HTML, CSS y JavaScript (sitio estático).
 - **Panel administrativo:** Node.js sin frameworks, con base de datos SQLite.
-- El sitio público se hostea como estático; el panel corre en local.
+- Las páginas públicas se sirven desde el mismo origen que la API de Node.js. El panel, las consultas, las estadísticas y el mapa dinámico necesitan el servidor y almacenamiento persistente.
 
 ## Funcionalidades
 
@@ -14,6 +14,8 @@ Sitio web para una gestoría de Jardín América (Misiones, Argentina): gestorí
 - Panel administrativo con login y manejo de sesión.
 - CRUD de autos e inmuebles, con carga de portada y galería de imágenes.
 - Cotizador de transferencias y formularios de contacto/reserva.
+- Bandeja privada de contactos, presupuestos y solicitudes de arrepentimiento. Permite buscar por nombre, texto o teléfono, filtrar avisos y guardar el seguimiento y las notas.
+- Indicadores de los últimos 30 días con páginas vistas, consultas, contrataciones, clics en WhatsApp y campañas de Instagram y Google.
 
 ## Cómo iniciar (desarrollo)
 
@@ -33,3 +35,15 @@ La cuenta de administrador se crea en el primer arranque y la clave se define co
 - `server.js` — servidor HTTP, autenticación y API.
 - `admin.html` + `js/admin.js` — panel administrativo.
 - `js/site.js` — lógica pública del sitio.
+- `private/inbox.js`, `private/requests.js` y `private/quote.js` — seguimiento privado, control de reintentos y recálculo de presupuestos.
+- `js/transferencia-calculator-core.js` — la función `calculateWebQuote` se usa en el navegador y en el servidor. Las tasas del estimador y los honorarios deben revisarse antes de modificarlos. El cómputo orientativo de días hábiles excluye los fines de semana y no descuenta feriados.
+- `media/guia-transferencia-2026-12-17.mp4` y su póster — guía ilustrada y sin audio, con instrucciones equivalentes en la página.
+
+## Verificación y publicación
+
+1. Ejecutá `npm run seo` si cambian los servicios, etiquetas o plantillas. El contenido de las nueve fichas se genera a partir de `js/site.js` y las plantillas. El servidor filtra el mapa de acuerdo con los servicios activos.
+2. Ejecutá `node scripts/cache-bust.js`, `node scripts/verificar-prerender.js` y `npm test`. Las pruebas crean su propia base temporal, separada de las consultas reales, con las conexiones a proveedores desactivadas.
+3. Revisá los archivos de la versión y respaldá la base SQLite del servidor y los archivos subidos antes de actualizar la instalación. Conservá el almacenamiento y las variables de entorno del alojamiento. Las migraciones agregan campos e índices y una tabla de seguimiento. Los registros anteriores sin clasificación aparecen como nuevos y los avisos sin información se muestran sin confirmar.
+4. Verificá en el dominio publicado la portada, las siete vueltas a servicios, el acceso autenticado y las respuestas de `/sitemap.xml` y `/api/reviews`. Si Google Places no devuelve datos, el inicio ofrece un enlace a la ficha de Google Maps sin publicar una valoración fija.
+
+Para registrar las campañas, usá `utm_source=google` o `utm_source=instagram` y `utm_campaign=transferencias` o `utm_campaign=seguros`. Las aperturas de WhatsApp se cuentan aparte de los formularios recibidos. La reserva se mide desde el evento del calendario integrado. Visitar la página de agradecimiento no confirma un turno.

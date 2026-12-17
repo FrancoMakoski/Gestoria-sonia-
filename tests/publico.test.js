@@ -1,0 +1,60 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const root = path.join(__dirname, '..');
+const read = file => fs.readFileSync(path.join(root, file), 'utf8');
+const active = file => read(file).replace(/<!--[\s\S]*?-->/g, '');
+
+test('Todos los enlaces y recursos internos del HTML existen y los metadatos son JSON válido', () => {
+  const domain = 'https://gestoriasonia.ar';
+  for (const file of fs.readdirSync(root).filter(name => name.endsWith('.html') && !name.startsWith('review_'))) {
+    const source = active(file);
+    for (const match of source.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/gi)) {
+      assert.doesNotThrow(() => JSON.parse(match[1]), file);
+    }
+    for (const match of source.matchAll(/<(?:a|link|img|script|source|video)\b[^>]*?\s(?:href|src|poster)=["']([^"']*)["']/gi)) {
+      const url = new URL(match[1], domain + '/' + file);
+      if (url.origin !== domain) continue;
+      const relative = decodeURIComponent(url.pathname.slice(1)) || 'index.html';
+      const target = path.extname(relative) ? relative : relative + '.html';
+      assert.ok(fs.existsSync(path.join(root, target)), file + ' → ' + target);
+    }
+  }
+});
+
+test('Las siete fichas de automotor regresan al listado y los accesos del inicio son directos', () => {
+  const links = Array.from(active('gestoria.html').matchAll(/<a href="([^"]*)" class="btn btn-dark btn-sm"/g), m => m[1]);
+  assert.equal(new Set(links).size, 7);
+  for (const slug of links) {
+    const page = active(slug + '.html');
+    assert.match(page, /href="gestoria" class="gestoria-service-backlink"/, slug);
+    assert.match(page, /data-service-home="gestoria"/, slug);
+  }
+  const home = active('index.html');
+  for (const url of ['cotizar-transferencia', 'cotizar-seguro', 'agendar-cita', 'cotizar-transferencia#guia']) {
+    assert.ok(home.includes('href="' + url + '"'), url);
+  }
+});
+
+test('Las etiquetas de campaña se cuentan una vez por sesión y no incluyen texto del visitante', async () => {
+  const analytics = read('js/site.js');
+  const source = analytics.slice(analytics.indexOf('function trackCampaignEntry()'), analytics.indexOf('function initAnalyticsTracking()'));
+  const store = new Map();
+  const clicks = [];
+  const context = vm.createContext({
+    location: { pathname: '/cotizar-transferencia', search: '?utm_source=instagram&utm_campaign=transferencias&email=privado' },
+    URLSearchParams, sessionStorage: {
+      getItem: key => store.get(key), setItem: (key, value) => store.set(key, value), removeItem: key => store.delete(key)
+    },
+    fetch: async (url, opts) => { clicks.push(JSON.parse(opts.body)); return { ok: true }; }
+  });
+  vm.runInContext(source, context);
+  context.trackCampaignEntry();
+  context.trackCampaignEntry();
+  context.location.search = '?utm_source=texto-libre&utm_campaign=seguros';
+  context.trackCampaignEntry();
+  assert.deepEqual(clicks, [{ event: 'campaign_entry', element: 'instagram_transferencias', page: '/cotizar-transferencia' }]);
+});

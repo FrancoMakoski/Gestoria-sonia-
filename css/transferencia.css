@@ -1,0 +1,196 @@
+/* Cotizador y resultado, con espacio para el encabezado fijo al enfocar. */
+.quote-header.gestoria-hero {
+  min-height: 0;
+}
+.quote-header .gestoria-hero-content {
+  width: min(100% - 32px, 720px);
+  margin: 0 auto;
+  padding: 22px 0 28px;
+}
+.quote-header a {
+  display: inline-block;
+  color: #fff;
+  font-size: 14px;
+  padding: 6px 0;
+}
+.quote-header h1 {
+  font-size: clamp(32px, 6vw, 50px);
+  margin: 8px 0 0;
+  line-height: 1.18;
+}
+#cotizador {
+  padding: clamp(14px, 3vw, 32px) 14px 90px;
+}
+#cotizador .transferencia-layout {
+  grid-template-columns: minmax(0, 720px);
+}
+#cotizador :is(input, select, button, #transferencia-result, #quote-receipt) {
+  scroll-margin-block: 110px 96px;
+}
+#cotizador :is(.transferencia-form-card, .transferencia-result-card) {
+  min-width: 0;
+  padding: clamp(16px, 4vw, 30px);
+}
+.quote-guide {
+  margin-bottom: 20px;
+  padding: 0 14px;
+  border: 1px solid #d5deec;
+  border-radius: 12px;
+  background: #f5f8fc;
+  color: var(--navy);
+  scroll-margin-top: 110px;
+}
+.quote-guide summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  padding-block: 10px;
+  font-weight: 700;
+  font-size: .94rem;
+  cursor: pointer;
+  list-style: none;
+}
+.quote-guide summary::-webkit-details-marker { display: none; }
+.quote-guide summary svg { width: 23px; flex: none; }
+.quote-guide summary::after { content: "+"; margin-left: auto; font-size: 1.25rem; }
+.quote-guide[open] summary::after { content: "−"; }
+.quote-guide video {
+  display: block;
+  width: min(100%, 340px);
+  height: auto;
+  border-radius: 12px;
+  margin: 8px auto 16px;
+  background: var(--navy);
+}
+.quote-guide ol { list-style: decimal; padding-inline-start: 22px; }
+.quote-guide li { margin-block: 5px; }
+.quote-guide p { margin: 12px 0 16px; }
+.quote-guide li, .quote-guide p { line-height: 1.45; font-size: .93rem; }
+#transferencia-fields {
+  min-width: 0;
+  border: none;
+  padding: 0;
+}
+#transferencia-fields legend,
+#transferencia-result h2 {
+  color: var(--navy);
+  font-weight: 800;
+  font-size: 20px;
+  margin: 0 0 14px;
+}
+#transferencia-fields .form-group label {
+  font-size: 15px;
+  letter-spacing: normal;
+  text-transform: none;
+  color: var(--navy);
+}
+#transferencia-fields .vehicle-type-option {
+  cursor: pointer;
+  margin: 0;
+}
+#transferencia-fields .vehicle-type-option input:focus-visible + span {
+  outline: 3px solid var(--navy);
+  outline-offset: 3px;
+}
+#transferencia-fields .vehicle-type-option > span {
+  min-height: 46px;
+  padding: 11px 6px;
+  text-align: center;
+}
+#transferencia-fields :is(input:not([type="radio"]), select) {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 46px;
+  font-size: 16px;
+  padding: 10px 12px;
+}
+#cotizador :is(.form-helper, .quote-breakdown-note) {
+  color: #48566c;
+  font-size: 14px;
+  line-height: 1.5;
+  margin-top: 6px;
+}
+#cotizador .form-helper.is-error {
+  color: #ae2218;
+}
+#cotizador .btn {
+  text-transform: none;
+  white-space: normal;
+  text-align: center;
+  font-size: 16px;
+  letter-spacing: normal;
+  padding-inline: 16px;
+  max-width: 100%;
+}
+#cotizador button:disabled {
+  opacity: .7;
+  cursor: wait;
+}
+#cotizador .quote-consent {
+  margin-bottom: 16px;
+}
+#cotizador :is(.quote-consent a, #transferencia-reset-link) {
+  text-decoration: underline;
+  color: var(--navy);
+  font-weight: 700;
+}
+#transferencia-result {
+  display: grid;
+  gap: 18px;
+  overflow-wrap: anywhere;
+}
+#transferencia-result .quote-breakdown-total {
+  background: var(--navy);
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+#transferencia-result .quote-breakdown-total span {
+  color: #fff;
+}
+#transferencia-result .quote-breakdown-total strong {
+  font-size: clamp(21px, 5vw, 30px);
+}
+#transferencia-result .quote-receipt,
+#other-province-note {
+  padding: 14px;
+  color: #704216;
+  border-left: 4px solid #b67423;
+  background: #fff5e3;
+  border-radius: 6px;
+}
+#transferencia-result .quote-receipt.is-saved {
+  background: #ecf8f2;
+  color: #18523a;
+  border-color: #278260;
+}
+#quote-retry {
+  margin-top: 12px;
+}
+#transferencia-result :is(.quote-breakdown, h2, .quote-summary-list) {
+  margin: 0;
+}
+#transferencia-result :is(.quote-breakdown-row, .quote-summary-list div) {
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+#transferencia-result summary,
+#transferencia-reset-link {
+  cursor: pointer;
+  color: var(--navy);
+  font-weight: 700;
+  padding-block: 12px;
+}
+#transferencia-reset-link {
+  text-align: center;
+}
+@media (max-width: 540px) {
+  #cotizador :is(#transferencia-submit-btn, #quote-retry) {
+    width: 100%;
+  }
+  #transferencia-result .quote-summary-list dd {
+    text-align: left;
+  }
+}

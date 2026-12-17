@@ -3,24 +3,16 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <link rel="icon" type="image/png" href="img/site-icon.png?v=20260506-231437">
-  <title>Panel administrativo | Gestoria Sonia</title>
-  <meta name="description" content="Panel de gestion para administrar autos e inmuebles.">
+  <link rel="icon" type="image/png" href="img/site-icon.png?v=20261217-192414">
+  <title>Panel administrativo | Gestoría Sonia</title>
+  <meta name="description" content="Panel privado de consultas, servicios y publicaciones de Gestoría Sonia.">
+  <meta name="referrer" content="no-referrer">
   <link rel="canonical" href="https://gestoriasonia.ar/admin">
   <!-- SEO:START -->
   <meta name="robots" content="noindex, nofollow, noarchive, nosnippet">
   <!-- SEO:END -->
-  <link rel="stylesheet" href="css/admin.css?v=20260506-231437">
+  <link rel="stylesheet" href="css/admin.css?v=20261217-192414">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
-  <!-- Google tag (gtag.js) -->
-  <script async src="https://www.googletagmanager.com/gtag/js?id=AW-18100857997"></script>
-  <script>
-    window.dataLayer = window.dataLayer || [];
-    function gtag(){dataLayer.push(arguments);}
-    gtag('js', new Date());
-
-    gtag('config', 'AW-18100857997');
-  </script>
 </head>
 <body class="admin-body">
   <div class="admin-shell">
@@ -28,15 +20,12 @@
       <div class="login-card">
         <div class="login-copy">
           <span class="eyebrow">Panel privado</span>
-          <h1>Gestiona autos e inmuebles desde un solo lugar.</h1>
-          <p>
-            Desde este panel puedes crear, editar y eliminar publicaciones, cargar imagenes y
-            mantener el sitio actualizado sin tocar los archivos de la web.
-          </p>
+          <h1>Gestoría Sonia</h1>
+          <p>Revisá las consultas de la web y actualizá el seguimiento de cada trámite.</p>
           <ul class="login-points">
-            <li>Acceso con usuario y contrasena.</li>
-            <li>Base de datos SQLite local.</li>
-            <li>Carga de portada y galeria de imagenes.</li>
+            <li>Contactos, cotizaciones y arrepentimientos.</li>
+            <li>Publicaciones de autos e inmuebles.</li>
+            <li>Servicios y estadísticas del sitio.</li>
           </ul>
         </div>
 
@@ -47,11 +36,10 @@
             <input type="text" name="username" autocomplete="username" required>
           </label>
           <label>
-            <span>Contrasena</span>
+            <span>Contraseña</span>
             <input type="password" name="password" autocomplete="current-password" required>
           </label>
           <button type="submit" class="btn btn-primary">Ingresar</button>
-          <p class="helper-text">Si es el primer acceso, revisa la consola al iniciar el servidor.</p>
         </form>
       </div>
     </section>
@@ -59,23 +47,22 @@
     <section class="dashboard-view" id="dashboard-view" hidden>
       <header class="dashboard-topbar">
         <div>
-          <span class="eyebrow">Gestoria Sonia</span>
+          <span class="eyebrow">Gestoría Sonia</span>
           <h1>Panel administrativo</h1>
-          <p>Administra vehiculos, inmuebles y la cuenta de acceso.</p>
         </div>
 
         <div class="topbar-actions">
           <div class="user-menu">
             <button type="button" class="user-chip user-menu-button" id="current-user" aria-haspopup="menu" aria-expanded="false"></button>
             <div class="user-dropdown" id="user-dropdown" role="menu" hidden>
-              <button type="button" class="user-dropdown-item" id="open-password-panel" role="menuitem">Cambiar contrasena</button>
+              <button type="button" class="user-dropdown-item" id="open-password-panel" role="menuitem">Cambiar contraseña</button>
             </div>
           </div>
-          <button type="button" class="btn btn-secondary" id="logout-button">Cerrar sesion</button>
+          <button type="button" class="btn btn-secondary" id="logout-button">Cerrar sesión</button>
         </div>
       </header>
 
-      <section class="stats-grid" id="stats-grid">
+      <section class="stats-grid" id="stats-grid" hidden>
         <article class="stat-card">
           <span>Autos</span>
           <strong id="stats-autos">0</strong>
@@ -90,15 +77,106 @@
         </article>
       </section>
 
-      <nav class="tabs-bar">
-        <button type="button" class="tab-button is-active" data-tab-target="autos">Autos</button>
+      <nav class="tabs-bar" aria-label="Secciones del panel">
+        <button type="button" class="tab-button is-active" data-tab-target="consultas">Consultas</button>
+        <button type="button" class="tab-button" data-tab-target="autos">Autos</button>
         <button type="button" class="tab-button" data-tab-target="inmuebles">Inmuebles</button>
         <button type="button" class="tab-button" data-tab-target="servicios">Servicios</button>
         <button type="button" class="tab-button" data-tab-target="rendimiento">Rendimiento</button>
         <button type="button" class="tab-button" data-tab-target="informacion">Informaci&oacute;n</button>
       </nav>
 
-      <section class="tab-panel is-active" data-tab-panel="autos">
+      <section class="tab-panel is-active inbox" data-tab-panel="consultas" aria-labelledby="inbox-title">
+        <article class="admin-card">
+          <div class="card-head">
+            <h2 id="inbox-title">Bandeja de consultas</h2>
+            <button type="button" class="btn btn-secondary" id="inbox-refresh">Actualizar</button>
+          </div>
+          <div id="inbox-summary" hidden>
+            <h3>Últimos 30 días</h3>
+            <dl class="inbox-metrics" id="inbox-metrics"></dl>
+            <details>
+              <summary>WhatsApp y campañas por origen</summary>
+              <div class="inbox-origins">
+                <section>
+                  <h4>Clics en WhatsApp</h4>
+                  <div id="inbox-whatsapp"></div>
+                </section>
+                <section>
+                  <h4>Entradas por campaña local</h4>
+                  <div id="inbox-campaigns"></div>
+                </section>
+              </div>
+              <p>Se cuenta una entrada por campaña y sesión. Las entradas y los clics quedan fuera de las consultas y contrataciones.</p>
+            </details>
+            <details>
+              <summary>Cómo se calculan las cifras</summary>
+              <p>Las visitas cuentan páginas vistas, incluso las repetidas. Las consultas son los mensajes de contacto y cotizaciones de transferencia recibidos en ese período. Las contrataciones son las que hoy figuran como contratadas.</p>
+              <p>Los clics en WhatsApp indican intención de contacto. No confirman el envío de un mensaje. Los arrepentimientos quedan fuera de las consultas. Los filtros solo afectan la lista.</p>
+            </details>
+          </div>
+          <form id="inbox-filters" class="inbox-filters" autocomplete="off">
+            <label class="inbox-search">Buscar
+              <input type="search" name="q" maxlength="120" placeholder="Nombre, correo, teléfono o texto">
+            </label>
+            <label>Origen
+              <select name="source">
+                <option value="">Todos</option>
+                <option value="contact">Contacto</option>
+                <option value="transfer">Transferencia</option>
+                <option value="withdrawal">Arrepentimiento</option>
+              </select>
+            </label>
+            <label>Seguimiento
+              <select name="status">
+                <option value="">Todos</option>
+                <option value="new">Nueva</option>
+                <option value="responded">Respondida</option>
+                <option value="hired">Contratada</option>
+                <option value="closed">Cerrada</option>
+              </select>
+            </label>
+            <label>Aviso por correo
+              <select name="delivery">
+                <option value="">Todos</option>
+                <option value="failed">Fallido</option>
+                <option value="pending">Pendiente</option>
+                <option value="sent">Enviado</option>
+                <option value="unknown">Sin confirmar</option>
+              </select>
+            </label>
+            <button type="submit" class="btn btn-primary">Buscar</button>
+            <button type="reset" class="btn btn-secondary">Limpiar</button>
+          </form>
+          <p id="inbox-count" role="status" tabindex="-1"></p>
+          <ul id="inbox-list" aria-label="Consultas recibidas"></ul>
+          <nav id="inbox-pages" aria-label="Páginas de consultas" hidden>
+            <button type="button" id="inbox-prev" class="btn btn-secondary">Anterior</button>
+            <span id="inbox-page"></span>
+            <button type="button" id="inbox-next" class="btn btn-secondary">Siguiente</button>
+          </nav>
+        </article>
+        <dialog id="inbox-dialog" aria-labelledby="inbox-detail-title">
+          <div class="inbox-dialog-header">
+            <h2 id="inbox-detail-title" tabindex="-1" autofocus>Consulta</h2>
+            <button type="button" id="inbox-close" class="btn btn-secondary">Cerrar</button>
+          </div>
+          <div id="inbox-detail"></div>
+          <form id="inbox-edit" autocomplete="off" hidden>
+            <label>Seguimiento
+              <select name="status"></select>
+            </label>
+            <label>Notas internas
+              <textarea name="notes" rows="4" maxlength="4000" placeholder="Qué se respondió y qué queda pendiente"></textarea>
+            </label>
+            <p>Guardar solo actualiza el panel. El cliente no recibe ningún mensaje.</p>
+            <button type="submit" class="btn btn-primary">Guardar seguimiento</button>
+          </form>
+          <p id="inbox-feedback" role="status"></p>
+        </dialog>
+      </section>
+
+      <section class="tab-panel" data-tab-panel="autos">
         <div class="panel-grid">
           <article class="admin-card">
             <div class="card-head">
@@ -562,10 +640,10 @@
     </section>
   </div>
 
-  <div class="toast" id="toast" hidden></div>
+  <div class="toast" id="toast" role="status" hidden></div>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
   <script src="https://unpkg.com/leaflet.heat@0.2.0/dist/leaflet-heat.js"></script>
-  <script src="js/admin.js?v=20260506-231437"></script>
+  <script src="js/admin.js?v=20261217-192414"></script>
 </body>
 </html>

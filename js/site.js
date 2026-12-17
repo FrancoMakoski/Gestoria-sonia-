@@ -1,6 +1,61 @@
 ﻿const WA_NUMBER = '543743668039';
 const WA_BASE = `https://wa.me/${WA_NUMBER}`;
 
+/* ==========================================================================
+   MEDICION (Google Analytics 4 + Google Ads)
+   ==========================================================================
+   PEGAR ACA EL ID DE GOOGLE ANALYTICS 4. Es el unico lugar del sitio donde hay
+   que tocarlo: site.js se carga en las 28 paginas publicas.
+
+   Se saca de Google Analytics > Administrar > Flujos de datos > (el sitio web).
+   Tiene el formato G-XXXXXXXXXX. Mientras este vacio, GA4 queda desactivado y
+   el sitio funciona igual (las conversiones de Google Ads no dependen de esto).
+   -------------------------------------------------------------------------- */
+const GA4_MEASUREMENT_ID = '';
+
+// Etiquetas de conversion de Google Ads que ya estaban configuradas en la cuenta.
+const ADS_CONVERSIONS = {
+  formulario: 'AW-18100857997/wTOLCMunu6AcEI3ZlLdD',
+  whatsapp: 'AW-18100857997/57PkCMWnu6AcEI3ZlLdD'
+};
+
+function ga4Activo() {
+  return Boolean(GA4_MEASUREMENT_ID) && typeof gtag === 'function';
+}
+
+/**
+ * Configura GA4 sobre el gtag.js que ya carga cada pagina para Google Ads.
+ * Un mismo gtag.js admite varios destinos, asi que no hace falta un segundo script.
+ */
+function initGA4() {
+  if (!ga4Activo()) return;
+  gtag('config', GA4_MEASUREMENT_ID);
+}
+
+/**
+ * Envia un evento a GA4. No hace nada si GA4 no esta configurado, asi que es
+ * seguro llamarla desde cualquier lado.
+ */
+function trackEvent(nombre, parametros = {}) {
+  if (!ga4Activo()) return;
+  gtag('event', nombre, {
+    ...parametros,
+    pagina: window.location.pathname
+  });
+}
+
+/**
+ * Un lead: el visitante inicio un contacto real. Usa el evento recomendado
+ * `generate_lead` de GA4 para que aparezca en los informes estandar, con el
+ * canal y el servicio como parametros para poder ver QUE pagina trae consultas.
+ */
+function trackLead(canal, detalle = '') {
+  trackEvent('generate_lead', {
+    method: canal,
+    detalle: String(detalle).slice(0, 100)
+  });
+}
+
 const cache = {
   autosPromise: null,
   propertiesPromise: null,
@@ -23,17 +78,17 @@ const GESTORIA_PAYMENT_LOGOS = [
 
 const GESTORIA_SERVICE_DETAILS = {
   transferencias: {
-    documentTitle: 'Transferencia automotor en Argentina',
+    documentTitle: 'Transferencia de autos y motos en Jardín América',
     kicker: '',
-    title: 'Transferencia automotor en Argentina',
+    title: 'Transferencia de autos y motos en Jardín América',
     detailClass: 'gestoria-service-detail--informe',
-    summary: 'Gestionamos la transferencia de autos y motos en toda Argentina para que el tr&aacute;mite sea m&aacute;s simple, claro y seguro. Te ayudamos a revisar la documentaci&oacute;n necesaria, los costos aproximados y el paso a paso para realizar la transferencia correctamente.',
+    summary: 'Desde Jardín América te ayudamos a revisar los papeles y estimar los gastos antes de transferir. Si el nuevo titular vive fuera de Misiones, consultanos para evaluar el caso.',
     highlights: [
       {
         iconImg: 'img/services/Clock.png',
         iconAlt: 'Reloj',
         label: 'Tiempo estimado',
-        value: '1 d&iacute;a h&aacute;bil'
+        value: '48 h sin observaciones'
       },
       {
         iconImg: 'img/services/Misiones.png',
@@ -51,27 +106,28 @@ const GESTORIA_SERVICE_DETAILS = {
         iconImg: 'img/services/experiencia.png',
         iconAlt: 'Experiencia',
         label: 'Experiencia',
-        value: '+ 19 A&ntilde;os'
+        value: 'Desde 2008'
       }
     ],
     detailSections: [
       {
-        title: '&iquest;Qu&eacute; necesito?',
+        title: 'Documentación para empezar',
         items: [
-          'T&iacute;tulo.',
-          'C&eacute;dula.',
-          'Formulario 08 debidamente firmado.',
-          'Formulario 12, verificaci&oacute;n policial.',
-          'DNI del comprador.'
-        ]
+          'Identificación de quien compra y de quien vende. Según el caso, también se necesita la del cónyuge.',
+          'CUIT, CUIL o CDI de quien compra.',
+          'Título o constancia de asignación de título (CAT) y cédulas del vehículo.',
+          'Formulario 08 y verificación física del vehículo cuando corresponda.'
+        ],
+        note: 'Si tiene prenda o leasing, consultanos por la documentación adicional. <a href="https://www.argentina.gob.ar/servicio/hacer-la-transferencia-de-dominio-de-un-auto-moto-o-maquinaria" target="_blank" rel="noopener">Ver requisitos en Argentina.gob.ar</a>.'
       },
       {
-        title: 'Tiempo estimado del tr&aacute;mite',
-        text: 'Aproximadamente 1 d&iacute;a h&aacute;bil normalmente. Seg&uacute;n el caso, el tr&aacute;mite puede demorar hasta 3 d&iacute;as.'
+        title: '¿Cuánto tarda?',
+        text: 'El plazo de referencia es de 48 horas sin observaciones del Registro. La preparación de la documentación y los turnos pueden llevar más tiempo.'
       },
       {
-        title: 'Costo',
-        text: 'El valor puede variar seg&uacute;n el veh&iacute;culo, la documentaci&oacute;n presentada y los gastos registrales del tr&aacute;mite.'
+        title: '¿Qué incluye la estimación?',
+        text: 'El cotizador considera el precio informado, la antigüedad de las firmas, el registro, el sellado y los honorarios. La valuación aplicable y la documentación pueden cambiar el monto final.',
+        note: 'También podés consultar el <a href="https://www.argentina.gob.ar/propiedadautomotor" target="_blank" rel="noopener">estimador oficial del Registro</a>.'
       },
       {
         title: 'Medios de pago',
@@ -92,7 +148,7 @@ const GESTORIA_SERVICE_DETAILS = {
     ],
     ctaLabel: 'Consultar por WhatsApp',
     ctaHref: 'https://wa.me/543743668039?text=Hola,%20quiero%20consultar%20por%20una%20transferencia%20de%20auto%20o%20moto.',
-    secondaryLabel: 'Consulta gratis',
+    secondaryLabel: 'Cotizar transferencia',
     secondaryHref: 'cotizar-transferencia',
     secondaryClass: 'btn-service-start',
     hidePrimaryCta: true,
@@ -633,10 +689,12 @@ const GESTORIA_SERVICE_DETAILS = {
         note: 'Un buen asesoramiento previo puede marcar la diferencia antes de avanzar.'
       },
       {
-        title: 'Costo',
+        title: 'Opciones de consulta',
         prices: [
-          { label: 'Consulta', value: '$20.000' }
-        ]
+          { label: 'Llamada inicial de 30 minutos', value: 'Gratis' },
+          { label: 'Asesoramiento personalizado', value: '$20.000' }
+        ],
+        note: 'La llamada inicial sirve para conocer tu caso y orientarte. Antes de contratar el asesoramiento, confirmá por WhatsApp qué incluye y cuánto cuesta.'
       },
       {
         title: 'Medios de pago',
@@ -655,9 +713,9 @@ const GESTORIA_SERVICE_DETAILS = {
         ]
       }
     ],
-    ctaLabel: 'Consulta presencial',
+    ctaLabel: 'Consultar por WhatsApp',
     ctaHref: 'https://wa.me/543743668039?text=Hola,%20quiero%20hacer%20una%20consulta%20presencial%20por%20asesoramiento%20del%20automotor.',
-    secondaryLabel: 'Consulta online',
+    secondaryLabel: 'Agendar llamada gratuita',
     secondaryHref: 'agendar-cita',
     secondaryButtonClass: 'btn-secondary'
   },
@@ -812,7 +870,7 @@ const SERVICE_PAGE_METADATA = {
   'informe-dominio': {
     pagePath: 'informe-de-dominio',
     metaTitle: 'Informe de dominio automotor | Gestoría Sonia',
-    metaDescription: 'Solicitá informe de dominio histórico o actual para autos y motos con Gestoría Sonia en Jardín América, Misiones.',
+    metaDescription: 'Pedí el informe de dominio histórico o actual de un auto o moto antes de comprarlo. Verificá titular, deudas y embargos con Gestoría Sonia en Misiones.',
     imagePath: 'img/services/informes-cover.png',
     serviceHome: 'gestoria',
     serviceHomeLabel: 'Volver a servicios'
@@ -820,7 +878,7 @@ const SERVICE_PAGE_METADATA = {
   'denuncia-venta': {
     pagePath: 'denuncia-de-venta',
     metaTitle: 'Denuncia de venta del automotor | Gestoría Sonia',
-    metaDescription: 'Realizá la denuncia de venta de tu auto o moto con acompañamiento local en Jardín América, Misiones.',
+    metaDescription: 'Hacé la denuncia de venta de tu auto o moto y dejá de responder por el vehículo. Trámite ante el Registro con acompañamiento en Jardín América, Misiones.',
     imagePath: 'img/services/denuncia-venta-cover.png',
     serviceHome: 'gestoria',
     serviceHomeLabel: 'Volver a servicios'
@@ -828,7 +886,7 @@ const SERVICE_PAGE_METADATA = {
   'cedula-titulo': {
     pagePath: 'cedula-y-titulo-automotor',
     metaTitle: 'Cédula y título del automotor | Gestoría Sonia',
-    metaDescription: 'Gestión de cédula, título, duplicados y documentación digital del automotor en Jardín América, Misiones.',
+    metaDescription: 'Cédula verde, título del automotor, duplicados y cédula digital en Mi Argentina. Gestionamos la documentación de tu vehículo en Jardín América, Misiones.',
     imagePath: 'img/services/cedula-titulo-cover.png',
     serviceHome: 'gestoria',
     serviceHomeLabel: 'Volver a servicios'
@@ -844,7 +902,7 @@ const SERVICE_PAGE_METADATA = {
   'prendas-registrales': {
     pagePath: 'prendas-y-tramites-registrales',
     metaTitle: 'Prendas y trámites registrales | Gestoría Sonia',
-    metaDescription: 'Cancelaciones, regularizaciones y trámites registrales del automotor con seguimiento local en Jardín América, Misiones.',
+    metaDescription: 'Cancelación de prenda, regularizaciones y trámites registrales del automotor. Gestión ante el Registro con seguimiento local en Jardín América, Misiones.',
     imagePath: 'img/services/prendas-registrales-cover.png',
     serviceHome: 'gestoria',
     serviceHomeLabel: 'Volver a servicios'
@@ -852,7 +910,7 @@ const SERVICE_PAGE_METADATA = {
   asesoramiento: {
     pagePath: 'asesoramiento-automotor',
     metaTitle: 'Asesoramiento de gestoría del automotor | Gestoría Sonia',
-    metaDescription: 'Asesoramiento para compras, ventas y trámites del automotor con atención personalizada en Jardín América, Misiones.',
+    metaDescription: '¿Comprás o vendés un vehículo? Te asesoramos sobre requisitos, formularios y costos del trámite, con atención personalizada en Jardín América, Misiones.',
     imagePath: 'img/services/asesoramiento-cover.png',
     serviceHome: 'gestoria',
     serviceHomeLabel: 'Volver a servicios'
@@ -860,7 +918,7 @@ const SERVICE_PAGE_METADATA = {
   'boleto-compra-venta': {
     pagePath: 'boleto-compra-venta-inmuebles',
     metaTitle: 'Boleto de compra venta de inmuebles | Gestoría Sonia',
-    metaDescription: 'Redacción, revisión y sellado de boletos de compra venta de inmuebles en Jardín América, Misiones.',
+    metaDescription: 'Redacción, revisión y sellado del boleto de compra venta de inmuebles en Jardín América, Misiones. Asesoramiento para que la operación quede respaldada.',
     imagePath: 'img/services/inmuebles-cover.jpg',
     serviceHome: 'gestoria-inmobiliaria',
     serviceHomeLabel: 'Volver a servicios inmobiliarios'
@@ -950,7 +1008,15 @@ function syncServicePageHead(service) {
 }
 
 document.addEventListener('DOMContentLoaded', async () => {
+  initGA4();
   initNavbar();
+  const guide = document.querySelector('.quote-guide');
+  if (guide) {
+    if (location.hash === '#guia') guide.open = true;
+    guide.addEventListener('toggle', () => {
+      if (!guide.open) guide.querySelector('video')?.pause();
+    });
+  }
   initContactForm();
   initSegurosConsultaForm();
   initQuienesReadMore();
@@ -1057,10 +1123,17 @@ async function initPublicServiceVisibility() {
     );
 
     serviceCards.forEach(card => {
+      if (card === detailMount) return;
       card.hidden = disabledIds.has(card.dataset.serviceId);
     });
     renderServicesEmptyState(serviceCards);
     applyFeatureVisibility(disabledIds);
+    if (disabledIds.has('transferencias') && getCurrentPageFile() === 'cotizar-transferencia') {
+      renderDisabledFeaturePage('transferencias', {
+        title: 'Cotizador en pausa',
+        message: 'Por ahora podés pedir el presupuesto por WhatsApp.'
+      });
+    }
 
     if (detailMount) {
       const params = new URLSearchParams(window.location.search);
@@ -1623,7 +1696,7 @@ async function initHomeDestacados() {
 
   const autosMount = document.getElementById('home-autos');
   const propertiesMount = document.getElementById('home-inmuebles');
-  const marketplaceMount = document.getElementById('home-mercado');
+  const marketplaceMount = document.querySelector('section:not([hidden]) > #home-mercado');
   if (!autosMount && !propertiesMount && !marketplaceMount) return;
 
   try {
@@ -2110,7 +2183,8 @@ function initDomainConsultationModal(scope) {
       `Dominio del vehiculo: ${domain}.`,
       'Quedo atento/a para continuar.'
     ].join('\n');
-    window.open(`${WA_BASE}?text=${encodeURIComponent(message)}`, '_blank', 'noopener');
+    window.open(`${WA_BASE}?text=${encodeURIComponent(message)}`, '_blank', 'noopener,noreferrer');
+    trackWhatsappIntent('general');
     closeModal();
   });
 }
@@ -2412,9 +2486,9 @@ async function initReviewsCarousel() {
     const reviews = Array.isArray(data.reviews) ? data.reviews.filter(review => review?.text || review?.author) : [];
 
     if (reviewsLink) reviewsLink.href = reviewsUrl;
-    updateReviewsSummary(root, data, ratingValue, totalValue, ratingStars);
-
     if (reviews.length > 0 && !data.fallback) {
+      root.classList.remove('reviews-carousel--empty');
+      updateReviewsSummary(root, data, ratingValue, totalValue, ratingStars);
       track.innerHTML = reviews.map(review => renderGoogleReviewCard(review, reviewsUrl)).join('');
       if (emptyState) emptyState.hidden = true;
     } else {
@@ -2507,9 +2581,13 @@ async function initReviewsCarousel() {
 function updateReviewsSummary(root, data, ratingValue, totalValue, ratingStars) {
   const rating = Number(data.rating);
   if (Number.isFinite(rating) && rating > 0) {
-    const formattedRating = rating.toFixed(1);
+    const formattedRating = rating.toFixed(1).replace('.', ',');
     if (ratingValue) ratingValue.textContent = formattedRating;
-    if (ratingStars) ratingStars.setAttribute('aria-label', `${formattedRating.replace('.', ',')} de 5 estrellas`);
+    if (ratingStars) {
+      ratingStars.setAttribute('aria-label', `${formattedRating} de 5 estrellas`);
+      const stars = Math.min(5, Math.round(rating));
+      ratingStars.textContent = '★'.repeat(stars) + '☆'.repeat(5 - stars);
+    }
   }
 
   const totalReviewCount = Number(data.totalReviewCount);
@@ -2525,13 +2603,13 @@ function renderGoogleReviewCard(review, reviewsUrl) {
   const rating = Number.isFinite(Number(review.rating)) ? Math.max(1, Math.min(5, Math.round(Number(review.rating)))) : 5;
   const photoUrl = safeUrl(review.photoUrl || '', '');
   const relativeTime = review.relativeTime || formatReviewDate(review.createTime);
-  const cardUrl = safeUrl(reviewsUrl, '#');
+  const cardUrl = safeUrl(review.reviewUrl || review.authorUrl || reviewsUrl, '#');
   const avatar = photoUrl
     ? `<img class="google-review-avatar" src="${escapeHtml(photoUrl)}" alt="Foto de perfil de ${escapeHtml(author)}" loading="lazy" referrerpolicy="no-referrer">`
     : `<span class="google-review-avatar google-review-avatar-fallback" aria-hidden="true">${escapeHtml(getReviewInitials(author))}</span>`;
 
   return `
-    <a class="google-review-card" href="${escapeHtml(cardUrl)}" target="_blank" rel="noopener" aria-label="Abrir rese\u00f1a de ${escapeHtml(author)} en Google" data-review-card>
+    <a class="google-review-card" href="${escapeHtml(cardUrl)}" target="_blank" rel="noopener" data-review-card>
       <header class="google-review-header">
         ${avatar}
         <div class="google-review-author">
@@ -2546,6 +2624,7 @@ function renderGoogleReviewCard(review, reviewsUrl) {
         <span aria-hidden="true">${'&#9733;'.repeat(rating)}</span>
       </div>
       <p>${escapeHtml(review.text || '')}</p>
+      <small>Google Maps</small>
     </a>
   `;
 }
@@ -2611,6 +2690,7 @@ function ensureServiceModal() {
 }
 
 function initHomeServiceDropdowns() {
+  // Conserva los menús del resto de las páginas y los accesos del pie.
   const cards = Array.from(document.querySelectorAll('[data-home-service-dropdown]'));
   const triggers = Array.from(document.querySelectorAll('[data-service-modal-trigger]'));
   if (cards.length === 0 && triggers.length === 0) return;
@@ -2850,43 +2930,53 @@ function initQuienesReadMore() {
 function initContactForm() {
   const form = document.getElementById('contact-form');
   if (!form) return;
-
+  let pending;
+  let saving = false;
   form.addEventListener('submit', async event => {
     event.preventDefault();
+    if (saving || !form.reportValidity()) return;
     const submitButton = form.querySelector('button[type="submit"]');
-    const name = form.elements.nombre?.value.trim() || '';
-    const email = form.elements.correo?.value.trim() || '';
-    const message = form.elements.mensaje?.value.trim() || '';
     const statusEl = getContactFormStatus(form);
-
-    setContactFormStatus(statusEl, '');
+    const payload = {
+      nombre: form.elements.nombre.value.trim(),
+      correo: form.elements.correo.value.trim(),
+      mensaje: form.elements.mensaje.value.trim(),
+      pageUrl: location.origin + location.pathname
+    };
+    const signature = JSON.stringify(payload);
+    if (pending?.signature !== signature) pending = { signature, requestId: crypto.randomUUID() };
+    const { requestId } = pending;
+    saving = true;
+    setContactFormStatus(statusEl, 'Guardando tu consulta…');
     submitButton?.classList.add('is-loading');
     if (submitButton) submitButton.disabled = true;
-
     try {
       const res = await fetch('/api/contact/messages', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          nombre: name,
-          correo: email,
-          mensaje: message,
-          pageUrl: window.location.href
-        })
+        body: JSON.stringify({ ...payload, requestId }),
+        signal: AbortSignal.timeout(15000)
       });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || 'No se pudo enviar la consulta.');
-
-      form.reset();
-      showContactSuccessToast('Tu mensaje ha sido enviado correctamente. Responderemos tu mensaje en menos de 24 horas por mail.');
-
-      // Google Ads: Formulario enviado
-      if (typeof gtag === 'function') {
-        gtag('event', 'conversion', { 'send_to': 'AW-18100857997/wTOLCMunu6AcEI3ZlLdD' });
+      if (!res.ok || !data.ok || !(data.id || data.messageId)) {
+        setContactFormStatus(statusEl, data.error || 'No pudimos confirmar la recepción. Volvé a intentar.', true);
+        return;
       }
-    } catch (err) {
-      setContactFormStatus(statusEl, err.message || 'No se pudo enviar la consulta. Intentalo nuevamente.', true);
+      pending = null;
+      form.reset();
+      const receipt = `Recibimos tu consulta N.º ${data.id || data.messageId}. Te responderemos por correo.`;
+      setContactFormStatus(statusEl, receipt);
+      showContactSuccessToast(receipt);
+      try {
+        if (typeof gtag === 'function') {
+          gtag('event', 'conversion', { send_to: ADS_CONVERSIONS.formulario, transaction_id: requestId });
+        }
+        trackLead('formulario_contacto', 'Contacto');
+      } catch { /* La medición es independiente del acuse de recepción. */ }
+    } catch {
+      setContactFormStatus(statusEl, 'No pudimos confirmar la recepción. Reintentá sin cambiar el mensaje o escribinos por WhatsApp.', true);
     } finally {
+      saving = false;
       submitButton?.classList.remove('is-loading');
       if (submitButton) submitButton.disabled = false;
     }
@@ -2922,15 +3012,19 @@ function initSegurosConsultaForm() {
 
     if (!selectedCompanies.length) {
       if (statusEl) {
-        statusEl.textContent = 'Selecciona al menos un seguro para cotizar.';
+        statusEl.textContent = 'Seleccioná al menos una aseguradora.';
         statusEl.classList.add('is-error');
       }
       return;
     }
 
+    const phone = form.elements.clientWhatsapp;
+    const digits = phone.value.replace(/\D/g, '');
+    phone.setCustomValidity(/^\+?[\d\s()\-]+$/.test(phone.value.trim()) && digits.length >= 10 && digits.length <= 15
+      ? '' : 'Ingresá tu WhatsApp con código de área.');
     if (!form.reportValidity()) {
       if (statusEl) {
-        statusEl.textContent = 'Completa los datos obligatorios para enviar la consulta.';
+        statusEl.textContent = 'Revisá los datos marcados antes de continuar.';
         statusEl.classList.add('is-error');
       }
       return;
@@ -2949,15 +3043,18 @@ function initSegurosConsultaForm() {
     ];
 
     if (statusEl) {
-      statusEl.textContent = 'Abriendo WhatsApp para enviar la consulta.';
+      statusEl.textContent = 'Revisá el mensaje en WhatsApp y tocá Enviar para que nos llegue. ';
       statusEl.classList.remove('is-error');
+      const reopen = document.createElement('a');
+      reopen.href = waLink(lines.join('\n'));
+      reopen.rel = 'noopener noreferrer';
+      reopen.target = '_blank';
+      reopen.textContent = 'Volver a abrir WhatsApp';
+      statusEl.append(reopen);
     }
 
-    window.open(waLink(lines.join('\n')), '_blank', 'noopener');
-
-    if (typeof gtag === 'function') {
-      gtag('event', 'conversion', { 'send_to': 'AW-18100857997/wTOLCMunu6AcEI3ZlLdD' });
-    }
+    window.open(waLink(lines.join('\n')), '_blank', 'noopener,noreferrer');
+    trackWhatsappIntent('insurance');
   });
 }
 
@@ -3009,38 +3106,73 @@ function showContactSuccessToast(message) {
   }, 2600);
 }
 
+function trackWhatsappIntent(source) {
+  fetch('/api/analytics/event', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, keepalive: true,
+    body: JSON.stringify({ event: 'whatsapp_intent', element: source, page: location.pathname })
+  }).catch(() => {});
+  trackEvent('whatsapp_intent', { source });
+  if (typeof gtag === 'function') gtag('event', 'conversion', { send_to: ADS_CONVERSIONS.whatsapp });
+}
+
+// Solo medimos campañas prefijadas. Ningún texto libre ni dato de contacto
+// de la URL se comparte con la bandeja.
+function trackCampaignEntry() {
+  const params = new URLSearchParams(location.search);
+  const source = params.get('utm_source');
+  const campaign = params.get('utm_campaign');
+  if (!['instagram', 'google'].includes(source) || !['transferencias', 'seguros'].includes(campaign)) return;
+  const element = source + '_' + campaign;
+  const key = 'gs:campana:' + element;
+  try {
+    if (sessionStorage.getItem(key)) return;
+    sessionStorage.setItem(key, '1');
+  } catch { return; }
+  fetch('/api/analytics/event', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, keepalive: true,
+    body: JSON.stringify({ event: 'campaign_entry', element, page: location.pathname })
+  }).then(response => {
+    if (!response.ok) throw new Error();
+  }).catch(() => {
+    try { sessionStorage.removeItem(key); } catch { /* Almacenamiento deshabilitado. */ }
+  });
+}
+
 function initAnalyticsTracking() {
+  trackCampaignEntry();
   // Pageview
   fetch('/api/analytics/pageview', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       page: window.location.pathname,
-      referrer: document.referrer || null
+      referrer: document.referrer ? new URL(document.referrer).origin : null
     })
   }).catch(() => {});
 
   // Click tracking en botones y links importantes
   document.addEventListener('click', event => {
-    const target = event.target.closest('.btn, [href*="wa.me"], .nav-links a, .nav-icon-btn, .service-card');
+    const target = event.target.closest('.btn, [href*="wa.me"], .nav-links a, .nav-icon-btn, .service-card, .home-area');
     if (!target) return;
 
     const label = (target.querySelector('h3')?.textContent || target.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 100);
-    const isWhatsapp = target.href?.includes('wa.me');
-
+    const href = target.href || '';
+    const isWhatsapp = href.includes('wa.me');
+    const isCalendly = href.includes('calendly.com');
+    if (isWhatsapp) {
+      const source = location.pathname.includes('seguro') ? 'insurance' :
+        location.pathname.includes('transferencia') ? 'transfer' : 'general';
+      trackWhatsappIntent(source);
+      return;
+    }
     fetch('/api/analytics/event', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        event: isWhatsapp ? 'whatsapp_click' : 'button_click',
-        element: label,
-        page: window.location.pathname
-      })
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, keepalive: true,
+      body: JSON.stringify({ event: 'button_click', element: label, page: location.pathname })
     }).catch(() => {});
-
-    // Google Ads: Clic en WhatsApp
-    if (isWhatsapp && typeof gtag === 'function') {
-      gtag('event', 'conversion', { 'send_to': 'AW-18100857997/57PkCMWnu6AcEI3ZlLdD' });
+    if (isCalendly) {
+      trackEvent('calendly_open');
+    } else {
+      trackEvent('click_boton', { detalle: label });
     }
   }, { passive: true });
 }

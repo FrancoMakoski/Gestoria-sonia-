@@ -4,6 +4,7 @@
   "version": "1.0.0",
   "scripts": {
     "start": "node server.js",
-    "seo": "node scripts/sync-seo.js"
+    "seo": "node scripts/sync-seo.js",
+    "test": "node --test tests/*.test.js"
   }
 }

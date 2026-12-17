@@ -666,7 +666,105 @@
     return Array.from(new Set(values.filter(Boolean)));
   }
 
+  // Condiciones del estimador web. Se usa el precio declarado, sin tasación fiscal.
+  const fixedServiceFee = 150000;
+  const registryRates = { lt90: 0.01, '90d1y': 0.012, '1y2y': 0.014, '2y3y': 0.016, '3y4y': 0.018, gt4: 0.02 };
+
+  const amount = new Intl.NumberFormat('es-AR', {
+    style: 'currency', currency: 'ARS', minimumFractionDigits: 0, maximumFractionDigits: 2
+  });
+  const calendar = new Intl.DateTimeFormat('es-AR', {
+    day: '2-digit', month: '2-digit', year: 'numeric'
+  });
+
+  function todayInMisiones() {
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'America/Argentina/Cordoba', year: 'numeric', month: '2-digit', day: '2-digit'
+    }).formatToParts(new Date());
+    const date = Object.fromEntries(parts.map(part => [part.type, Number(part.value)]));
+    return new Date(date.year, date.month - 1, date.day);
+  }
+
+  function percent(rate) {
+    return (rate * 100).toLocaleString('es-AR', { maximumFractionDigits: 2 }) + ' %';
+  }
+
+  // Los porcentajes configurados tienen hasta un decimal (p. ej., 1,2 %).
+  function centsForRate(pesos, rate) {
+    const perThousand = Math.round(rate * 1000);
+    return Math.round(pesos * perThousand / 10);
+  }
+
+  const sellerLabels = {
+    lt90: 'Hasta 90 días', '90d1y': 'Más de 90 días y hasta 1 año',
+    '1y2y': 'Más de 1 año y hasta 2 años', '2y3y': 'Más de 2 años y hasta 3 años',
+    '3y4y': 'Más de 3 años y hasta 4 años', gt4: 'Más de 4 años'
+  };
+
+  function calculateWebQuote({ price: purchase, typeLabel, includeBreakdown: local, sellerAgeKey,
+    buyerSignatureRange, buyerSignatureDate, calculationDate, clientWhatsapp }) {
+    const signatureDate = buyerSignatureRange === 'gt15' ? buyerSignatureDate : '';
+    const signed = signatureDate ? new Date(signatureDate + 'T00:00:00') : null;
+    const quote = {
+      typeLabel,
+      sellerAgeKey,
+      calculationDate,
+      misionesLabel: local ? 'Sí' : 'Otra provincia',
+      price: purchase,
+      priceFormatted: amount.format(purchase),
+      clientWhatsapp,
+      ageLabel: sellerLabels[sellerAgeKey],
+      buyerSignatureRange,
+      buyerSignatureDate: signatureDate,
+      buyerSignatureLabel: signed ? calendar.format(signed) : 'Hasta 15 días hábiles',
+      includeBreakdown: local,
+      disclaimer: 'Para otra provincia necesitamos revisar la documentación antes de estimar el costo.'
+    };
+    if (!local) return quote;
+
+    // En centavos para que cada importe visible sume exactamente al total.
+    const registryRate = registryRates[sellerAgeKey];
+    const registry = centsForRate(purchase, registryRate);
+    const stamps = centsForRate(purchase, STAMP_RATE);
+    let interest = 0;
+    let penalty = 0;
+    let note = 'Sellos estimados al ' + percent(STAMP_RATE) + ' del precio informado.';
+    if (signed) {
+      const today = new Date(calculationDate + 'T00:00:00');
+      const holidays = new Set();
+      const due = addBusinessDays(signed, 15, holidays);
+      const params = {
+        liquidacionSellos: stamps / 100, fechaVencimiento: due, fechaLiquidacion: today, holidaySet: holidays
+      };
+      interest = Math.round(calculateInteres(params) * 100);
+      penalty = Math.round(calculateMulta(params).multa * 100);
+      note += ' Estimamos la mora al ' + calendar.format(today) +
+        ' desde la firma del comprador, con vencimiento el ' + calendar.format(due) +
+        ' e interés mensual del ' + percent(MONTHLY_INTEREST_RATE) + '. No descontamos feriados.';
+    } else {
+      note += ' Sin mora informada.';
+    }
+    const stampedTotal = stamps + interest + penalty;
+    return {
+      ...quote,
+      disclaimer: 'Estimación en pesos argentinos sobre el precio informado. El importe final depende de la documentación.',
+      registryRateLabel: percent(registryRate),
+      serviceFeeFormatted: amount.format(fixedServiceFee),
+      registryAmountFormatted: amount.format(registry / 100),
+      stampedTotalFormatted: amount.format(stampedTotal / 100),
+      stampsFormatted: amount.format(stamps / 100),
+      interestFormatted: amount.format(interest / 100),
+      penaltyFormatted: amount.format(penalty / 100),
+      totalFormatted: amount.format((fixedServiceFee * 100 + registry + stampedTotal) / 100),
+      registryNote: 'Usamos el ' + percent(registryRate) + ' por la antigüedad de la firma del vendedor.',
+      selladoNote: note
+    };
+  }
+
   const api = {
+    calculateWebQuote,
+    todayInMisiones,
+    sellerLabels: Object.freeze(sellerLabels),
     TransferenciaCalculationError,
     calculateTransferencia,
     calcularTransferencia: calculateTransferencia,

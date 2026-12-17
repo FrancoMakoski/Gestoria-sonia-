@@ -1,5 +1,6 @@
 const fs = require('fs');
 const path = require('path');
+const PRERENDER = require('./prerender-servicios');
 
 const ROOT_DIR = process.cwd();
 const SITE_URL = 'https://gestoriasonia.ar';
@@ -34,7 +35,7 @@ const SERVICE_PAGES = [
     serviceName: 'Transferencia automotor',
     serviceType: 'Gestoría del automotor',
     parentName: 'Gestoría del automotor',
-    parentPath: 'autos.html',
+    parentPath: 'gestoria.html',
     homeLabel: 'Volver a servicios',
     title: 'Transferencia automotor en Jardín América | Gestoría Sonia',
     description:
@@ -48,11 +49,11 @@ const SERVICE_PAGES = [
     serviceName: 'Informe de dominio automotor',
     serviceType: 'Gestoría del automotor',
     parentName: 'Gestoría del automotor',
-    parentPath: 'autos.html',
+    parentPath: 'gestoria.html',
     homeLabel: 'Volver a servicios',
     title: 'Informe de dominio automotor | Gestoría Sonia',
     description:
-      'Solicitá informe de dominio histórico o actual para autos y motos con Gestoría Sonia en Jardín América, Misiones.',
+      'Pedí el informe de dominio histórico o actual de un auto o moto antes de comprarlo. Verificá titular, deudas y embargos con Gestoría Sonia en Misiones.',
     imagePath: '/img/services/informes-cover.png',
   },
   {
@@ -62,11 +63,11 @@ const SERVICE_PAGES = [
     serviceName: 'Denuncia de venta del automotor',
     serviceType: 'Gestoría del automotor',
     parentName: 'Gestoría del automotor',
-    parentPath: 'autos.html',
+    parentPath: 'gestoria.html',
     homeLabel: 'Volver a servicios',
     title: 'Denuncia de venta del automotor | Gestoría Sonia',
     description:
-      'Realizá la denuncia de venta de tu auto o moto con acompañamiento local en Jardín América, Misiones.',
+      'Hacé la denuncia de venta de tu auto o moto y dejá de responder por el vehículo. Trámite ante el Registro con acompañamiento en Jardín América, Misiones.',
     imagePath: '/img/services/denuncia-venta-cover.png',
   },
   {
@@ -76,11 +77,11 @@ const SERVICE_PAGES = [
     serviceName: 'Cédula y título del automotor',
     serviceType: 'Gestoría del automotor',
     parentName: 'Gestoría del automotor',
-    parentPath: 'autos.html',
+    parentPath: 'gestoria.html',
     homeLabel: 'Volver a servicios',
     title: 'Cédula y título del automotor | Gestoría Sonia',
     description:
-      'Gestión de cédula, título, duplicados y documentación digital del automotor en Jardín América, Misiones.',
+      'Cédula verde, título del automotor, duplicados y cédula digital en Mi Argentina. Gestionamos la documentación de tu vehículo en Jardín América, Misiones.',
     imagePath: '/img/services/cedula-titulo-cover.png',
   },
   {
@@ -90,7 +91,7 @@ const SERVICE_PAGES = [
     serviceName: 'Inscripción 0 km',
     serviceType: 'Gestoría del automotor',
     parentName: 'Gestoría del automotor',
-    parentPath: 'autos.html',
+    parentPath: 'gestoria.html',
     homeLabel: 'Volver a servicios',
     title: 'Inscripción 0 km | Gestoría Sonia',
     description:
@@ -104,11 +105,11 @@ const SERVICE_PAGES = [
     serviceName: 'Prendas y trámites registrales',
     serviceType: 'Gestoría del automotor',
     parentName: 'Gestoría del automotor',
-    parentPath: 'autos.html',
+    parentPath: 'gestoria.html',
     homeLabel: 'Volver a servicios',
     title: 'Prendas y trámites registrales | Gestoría Sonia',
     description:
-      'Cancelaciones, regularizaciones y trámites registrales del automotor con seguimiento local en Jardín América, Misiones.',
+      'Cancelación de prenda, regularizaciones y trámites registrales del automotor. Gestión ante el Registro con seguimiento local en Jardín América, Misiones.',
     imagePath: '/img/services/prendas-registrales-cover.png',
   },
   {
@@ -118,11 +119,11 @@ const SERVICE_PAGES = [
     serviceName: 'Asesoramiento de gestoría del automotor',
     serviceType: 'Gestoría del automotor',
     parentName: 'Gestoría del automotor',
-    parentPath: 'autos.html',
+    parentPath: 'gestoria.html',
     homeLabel: 'Volver a servicios',
     title: 'Asesoramiento de gestoría del automotor | Gestoría Sonia',
     description:
-      'Asesoramiento para compras, ventas y trámites del automotor con atención personalizada en Jardín América, Misiones.',
+      '¿Comprás o vendés un vehículo? Te asesoramos sobre requisitos, formularios y costos del trámite, con atención personalizada en Jardín América, Misiones.',
     imagePath: '/img/services/asesoramiento-cover.png',
   },
   {
@@ -136,7 +137,7 @@ const SERVICE_PAGES = [
     homeLabel: 'Volver a servicios inmobiliarios',
     title: 'Boleto de compra venta de inmuebles | Gestoría Sonia',
     description:
-      'Redacción, revisión y sellado de boletos de compra venta de inmuebles en Jardín América, Misiones.',
+      'Redacción, revisión y sellado del boleto de compra venta de inmuebles en Jardín América, Misiones. Asesoramiento para que la operación quede respaldada.',
     imagePath: '/img/services/inmuebles-cover.jpg',
   },
   {
@@ -157,9 +158,9 @@ const SERVICE_PAGES = [
 
 const STATIC_PAGE_CONFIG = {
   'index.html': {
-    title: 'Gestoría, Seguros y Mercado en Jardín América | Gestoría Sonia',
+    title: 'Gestoría y seguros en Jardín América, Misiones | Gestoría Sonia',
     description:
-      'Gestoría Sonia en Jardín América, Misiones: gestoría del automotor, gestoría inmobiliaria, seguros y mercado de autos e inmuebles en un solo lugar.',
+      'Gestoría del automotor e inmobiliaria en Jardín América, Misiones. Cotizá la transferencia de tu auto o moto y compará seguros con Gestoría Sonia.',
     canonical: `${SITE_URL}/`,
     imagePath: '/img/site-icon.png',
     sitemap: true,
@@ -167,14 +168,14 @@ const STATIC_PAGE_CONFIG = {
   'agendar-cita.html': {
     title: 'Agendar cita en Gestoría Sonia | Jardín América',
     description:
-      'Reservá una cita gratis en Gestoría Sonia para revisar tu trámite, seguro o consulta inmobiliaria en Jardín América, Misiones.',
+      'Agendá una llamada inicial gratuita de 30 minutos con Gestoría Sonia para orientar tu trámite. El asesoramiento y las gestiones se cotizan aparte.',
     imagePath: '/img/team/sonia.jpeg',
     sitemap: true,
   },
   'autos.html': {
     title: 'Autos en venta en Jardín América | Gestoría Sonia',
     description:
-      'Autos y camionetas disponibles en Jardín América, Misiones. Mirá fotos, datos principales y consultá por WhatsApp.',
+      'Autos y camionetas en venta en Jardín América, Misiones. Mirá fotos, kilometraje y datos principales, y consultá disponibilidad por WhatsApp al instante.',
     imagePath: '/img/services/autos-cover.jpg',
     sitemap: true,
   },
@@ -190,14 +191,14 @@ const STATIC_PAGE_CONFIG = {
   'cotizar-seguro.html': {
     title: 'Cotizar seguro de auto en Jardín América | Gestoría Sonia',
     description:
-      'Cotizá seguros para auto, moto, camioneta o camión y revisá valores orientativos con Gestoría Sonia en Jardín América, Misiones.',
+      'Compará seguros para auto, moto o camioneta. Elegí entre seis aseguradoras y pedí cotizaciones por WhatsApp a Gestoría Sonia en Jardín América.',
     imagePath: '/img/services/seguros-cover.jpg',
     sitemap: true,
   },
   'cotizar-transferencia.html': {
     title: 'Cotizar transferencia automotor en Misiones | Gestoría Sonia',
     description:
-      'Calculá el costo orientativo de una transferencia automotor o moto y seguí la gestión por WhatsApp con Gestoría Sonia.',
+      'Calculá cuánto sale la transferencia de un auto o moto con la calculadora online. Costo orientativo al instante y gestión por WhatsApp con Gestoría Sonia.',
     imagePath: '/img/services/transferencia-cover.jpg',
     sitemap: true,
   },
@@ -245,17 +246,10 @@ const STATIC_PAGE_CONFIG = {
     imagePath: '/img/services/inmuebles-cover.jpg',
     sitemap: true,
   },
-  'liderar-seguros.html': {
-    title: 'Liderar Seguros en Jardín América | Gestoría Sonia',
-    description:
-      'Conocé coberturas, preguntas frecuentes, contacto oficial y cotización de Liderar Seguros desde Gestoría Sonia.',
-    imagePath: '/img/services/seguros-cover.jpg',
-    sitemap: true,
-  },
   'mercado.html': {
     title: 'Autos e inmuebles en Jardín América | Gestoría Sonia',
     description:
-      'Mercado local de autos, casas, departamentos, lotes y alquileres en Jardín América, Misiones.',
+      'Autos, camionetas, casas, departamentos, lotes y alquileres en Jardín América, Misiones. Publicaciones actualizadas y consulta directa por WhatsApp.',
     imagePath: '/img/services/autos-cover.jpg',
     sitemap: true,
   },
@@ -266,7 +260,7 @@ const STATIC_PAGE_CONFIG = {
   'seguros.html': {
     title: 'Seguros para autos en Jardín América | Gestoría Sonia',
     description:
-      'Asesoramiento y cotización de seguros para autos, motos y camionetas en Jardín América, Misiones. Hoy trabajamos con Liderar Seguros.',
+      'Cotizá seguros para autos, motos y camionetas con seis aseguradoras. Atención personalizada en Jardín América, Misiones.',
     imagePath: '/img/services/seguros-cover.jpg',
     sitemap: true,
   },
@@ -284,7 +278,7 @@ const STATIC_PAGE_CONFIG = {
   'titulos.html': {
     title: 'Matrícula, títulos y capacitaciones | Gestoría Sonia',
     description:
-      'Revisá la matrícula, títulos, cursos y capacitaciones que respaldan el trabajo profesional de Gestoría Sonia.',
+      'Matrícula DNRPA, títulos y capacitaciones que respaldan a Gestoría Sonia. Más de 19 años gestionando trámites del automotor en Jardín América, Misiones.',
     imagePath: '/img/team/sonia.jpeg',
     sitemap: true,
   },
@@ -524,23 +518,93 @@ function insertSeoBlock(contents, block) {
   throw new Error('No se encontro un ancla valida para insertar SEO.');
 }
 
-function replaceServiceMount(contents, servicePage) {
-  const mountMarkup = [
+/**
+ * Ubica el div del mount y su </div> de cierre CORRECTO, contando divs anidados.
+ * Una regex no-greedy (`[\s\S]*?</div>`) cortaria en el primer </div> interno y
+ * dejaria etiquetas huerfanas apenas el mount tenga contenido prerenderizado.
+ */
+function findServiceMountRange(contents) {
+  const open = /<div\s[^>]*id="gestoria-service-detail-mount"[^>]*>/i.exec(contents);
+  if (!open) return null;
+
+  const start = open.index;
+  const afterOpen = start + open[0].length;
+
+  const tagRe = /<(\/?)div\b[^>]*>/gi;
+  tagRe.lastIndex = afterOpen;
+  let depth = 1;
+  let match;
+  while ((match = tagRe.exec(contents)) !== null) {
+    depth += match[1] === '/' ? -1 : 1;
+    if (depth === 0) {
+      return { start, end: match.index + match[0].length, inner: contents.slice(afterOpen, match.index) };
+    }
+  }
+  return null;
+}
+
+/**
+ * Reescribe el link "Volver a servicios" a partir de parentPath/homeLabel.
+ *
+ * Antes estaba hardcodeado en cada plantilla y se desincronizo: la plantilla
+ * inmobiliaria apuntaba bien pero la de automotor seguia apuntando a "autos"
+ * (el listado de vehiculos en venta), contradiciendo al breadcrumb estructurado
+ * de la misma pagina. Generarlo desde la config evita que vuelva a pasar.
+ */
+function replaceServiceBacklink(contents, servicePage) {
+  const href = cleanPath(servicePage.parentPath).slice(1) || '/';
+  const nuevo =
+    `<a href="${escapeHtml(href)}" class="gestoria-service-backlink">${escapeHtml(servicePage.homeLabel)}</a>`;
+
+  const re = /<a\s[^>]*class="gestoria-service-backlink"[^>]*>[\s\S]*?<\/a>/i;
+  if (!re.test(contents)) {
+    throw new Error(
+      `No se encontro el link .gestoria-service-backlink en la plantilla ${servicePage.template}.`
+    );
+  }
+  return contents.replace(re, nuevo);
+}
+
+function replaceServiceMount(contents, servicePage, prerenderedHtml) {
+  const attrs = [
     '  <div',
     '    id="gestoria-service-detail-mount"',
     `    data-service-id="${escapeHtml(servicePage.serviceId)}"`,
     `    data-service-home="${escapeHtml(cleanPath(servicePage.parentPath).slice(1) || '/')}"`,
-    `    data-service-home-label="${escapeHtml(servicePage.homeLabel)}"></div>`,
+    `    data-service-home-label="${escapeHtml(servicePage.homeLabel)}">`,
   ].join('\n');
 
-  return contents.replace(
-    /<div\s+id="gestoria-service-detail-mount"[\s\S]*?<\/div>/i,
-    mountMarkup
-  );
+  // El contenido prerenderizado viaja entre marcadores para que quede claro que
+  // se regenera solo y para poder detectarlo/reemplazarlo sin ambiguedad.
+  const body = prerenderedHtml
+    ? `\n${PRERENDER.CONTENT_START}\n${prerenderedHtml.trim()}\n${PRERENDER.CONTENT_END}\n  `
+    : '';
+
+  const mountMarkup = `${attrs}${body}</div>`;
+
+  const range = findServiceMountRange(contents);
+  if (!range) {
+    throw new Error(
+      `No se encontro el div #gestoria-service-detail-mount en la plantilla ${servicePage.template}.`
+    );
+  }
+
+  return contents.slice(0, range.start) + mountMarkup + contents.slice(range.end);
 }
 
 function generateServicePages() {
   const templateCache = new Map();
+  const { desactivados, disponible } = PRERENDER.obtenerServiciosDesactivados();
+
+  if (!disponible) {
+    console.warn(
+      'AVISO: no se pudo leer el estado activo/inactivo de los servicios desde la base. ' +
+      'Se prerenderizan todos; el JS del cliente corrige en runtime.'
+    );
+  }
+
+  let generados = 0;
+  let omitidos = 0;
 
   for (const servicePage of SERVICE_PAGES) {
     const templatePath = path.join(ROOT_DIR, servicePage.template);
@@ -550,10 +614,22 @@ function generateServicePages() {
       templateCache.set(templatePath, readFile(templatePath));
     }
 
+    // Un servicio desactivado desde el panel NO se prerenderiza: si no, su
+    // contenido quedaria publicado en el HTML estatico despues de darlo de baja.
+    const prerendered = PRERENDER.prerenderServicio(servicePage.serviceId, { desactivados });
+    if (prerendered) generados += 1;
+    else omitidos += 1;
+
     let contents = templateCache.get(templatePath);
-    contents = replaceServiceMount(contents, servicePage);
-    writeFile(outputPath, contents);
+    contents = replaceServiceBacklink(contents, servicePage);
+    contents = replaceServiceMount(contents, servicePage, prerendered);
+    writeFile(outputPath, contents.replace(/[ \t]+$/gm, ''));
   }
+
+  console.log(
+    `Contenido de servicios prerenderizado: ${generados} paginas` +
+    (omitidos ? ` (${omitidos} omitidas por estar desactivadas)` : '')
+  );
 }
 
 function buildPageConfig() {
@@ -631,14 +707,6 @@ function buildPageConfig() {
       { name: 'Inmuebles', path: '/inmuebles.html' },
     ],
   };
-  pageConfig['liderar-seguros.html'].schemas = {
-    webPageType: 'WebPage',
-    breadcrumb: [
-      { name: 'Inicio', path: '/' },
-      { name: 'Seguros', path: '/seguros.html' },
-      { name: 'Liderar Seguros', path: '/liderar-seguros.html' },
-    ],
-  };
   pageConfig['mercado.html'].schemas = {
     webPageType: 'CollectionPage',
     breadcrumb: [
@@ -667,6 +735,38 @@ function buildPageConfig() {
     breadcrumb: [
       { name: 'Inicio', path: '/' },
       { name: 'Títulos y capacitaciones', path: '/titulos.html' },
+    ],
+  };
+
+  // Paginas legales e institucionales: eran las unicas indexables sin datos
+  // estructurados. Ayudan a que Google entienda la jerarquia del sitio.
+  pageConfig['politica-de-privacidad.html'].schemas = {
+    webPageType: 'WebPage',
+    breadcrumb: [
+      { name: 'Inicio', path: '/' },
+      { name: 'Política de privacidad', path: '/politica-de-privacidad.html' },
+    ],
+  };
+  pageConfig['terminos-y-condiciones.html'].schemas = {
+    webPageType: 'WebPage',
+    breadcrumb: [
+      { name: 'Inicio', path: '/' },
+      { name: 'Términos y condiciones', path: '/terminos-y-condiciones.html' },
+    ],
+  };
+  pageConfig['defensa-del-consumidor.html'].schemas = {
+    webPageType: 'WebPage',
+    breadcrumb: [
+      { name: 'Inicio', path: '/' },
+      { name: 'Defensa del consumidor', path: '/defensa-del-consumidor.html' },
+    ],
+  };
+  pageConfig['boton-arrepentimiento.html'].schemas = {
+    webPageType: 'WebPage',
+    breadcrumb: [
+      { name: 'Inicio', path: '/' },
+      { name: 'Defensa del consumidor', path: '/defensa-del-consumidor.html' },
+      { name: 'Botón de arrepentimiento', path: '/boton-arrepentimiento.html' },
     ],
   };
 

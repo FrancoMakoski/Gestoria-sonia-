@@ -4,10 +4,10 @@ const { execFileSync } = require('child_process');
 
 const ROOT = path.resolve(__dirname, '..');
 const SITE_ORIGIN = 'https://gestoriasonia.ar/';
-const VISUAL_CHANGE_RE = /^(css|js|img)\//i;
+const VISUAL_CHANGE_RE = /^(css|js|img|media)\//i;
 const HTML_RE = /\.html$/i;
 const CSS_RE = /\.css$/i;
-const ASSET_PATH_RE = /\.(?:css|js|png|jpe?g|webp|svg|ico)$/i;
+const ASSET_PATH_RE = /\.(?:css|js|png|jpe?g|webp|svg|ico|mp4)$/i;
 const FORCE = process.argv.includes('--force');
 
 function gitStatusLines() {
@@ -120,7 +120,7 @@ function versionCssAssets(content, version) {
 
 function versionHtmlAssets(content, version) {
   let next = content.replace(
-    /(\b(?:href|src|content)=["'])([^"']+)(["'])/gi,
+    /(\b(?:href|src|poster|content)=["'])([^"']+)(["'])/gi,
     (match, prefix, url, suffix) => `${prefix}${versionAssetUrl(url, version)}${suffix}`
   );
 

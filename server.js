@@ -9,7 +9,7 @@ const { DatabaseSync } = require('node:sqlite');
 // Carga .env local si existe (solo en desarrollo, Hostinger usa sus propias env vars)
 try {
   const envFile = path.join(__dirname, '.env');
-  if (fs.existsSync(envFile)) {
+  if (process.env.NODE_ENV !== 'test' && fs.existsSync(envFile)) {
     const lines = fs.readFileSync(envFile, 'utf8').split('\n');
     for (const line of lines) {
       const trimmed = line.trim();
@@ -24,9 +24,11 @@ try {
 } catch {}
 
 const ROOT_DIR = __dirname;
-const DATA_DIR = path.join(ROOT_DIR, 'data');
+const TEST_MODE = process.env.NODE_ENV === 'test';
+const DATA_DIR = TEST_MODE && process.env.GS_TEST_DIR ? path.resolve(process.env.GS_TEST_DIR) : path.join(ROOT_DIR, 'data');
+if (TEST_MODE && DATA_DIR === path.join(ROOT_DIR, 'data')) throw new Error('Las pruebas requieren almacenamiento aislado.');
 const DB_PATH = path.join(DATA_DIR, 'gestoria-sonia.db');
-const UPLOADS_DIR = path.join(ROOT_DIR, 'uploads');
+const UPLOADS_DIR = TEST_MODE ? path.join(DATA_DIR, 'uploads') : path.join(ROOT_DIR, 'uploads');
 const PORT = Number.parseInt(process.env.PORT || '3000', 10);
 const IS_PRODUCTION = process.env.NODE_ENV === 'production';
 const COOKIE_NAME = 'gs_admin_session';
@@ -87,7 +89,12 @@ const MIME_TYPES = {
   '.json': 'application/json; charset=utf-8',
   '.png': 'image/png',
   '.svg': 'image/svg+xml',
-  '.webp': 'image/webp'
+  '.webp': 'image/webp',
+  '.xml': 'application/xml; charset=utf-8',
+  '.txt': 'text/plain; charset=utf-8',
+  '.webmanifest': 'application/manifest+json',
+  '.mp4': 'video/mp4',
+  '.vtt': 'text/vtt; charset=utf-8'
 };
 
 const AUTO_SEEDS = [
@@ -192,6 +199,8 @@ db.exec('PRAGMA synchronous = NORMAL;');
 
 initDatabase();
 migrateDatabase();
+const requests = require('./private/requests')(db, createHttpError);
+const handleInbox = require('./private/inbox')({ db, requireAuth, readJsonBody, sendJson, createHttpError });
 createIndexes();
 ensureDefaultAdmin();
 seedListings();
@@ -228,7 +237,8 @@ const server = http.createServer(async (req, res) => {
 process.on('uncaughtException', err => console.error('[uncaughtException]', err));
 process.on('unhandledRejection', err => console.error('[unhandledRejection]', err));
 
-server.listen(PORT, () => {
+server.listen(PORT, TEST_MODE ? '127.0.0.1' : undefined, () => {
+  if (process.send) process.send({ port: server.address().port });
   console.log(`Gestoria Sonia lista en http://localhost:${PORT}`);
   console.log(`Panel administrativo: http://localhost:${PORT}/admin`);
 });
@@ -554,8 +564,11 @@ function seedServiceSettings() {
 async function handleApi(req, res, url) {
   const pathname = url.pathname;
 
+  if (pathname.startsWith('/api/admin/') || pathname.startsWith('/api/auth/')) res.setHeader('Cache-Control', 'private, no-store');
+  if (pathname === '/api/admin/inbox' || pathname.startsWith('/api/admin/inbox/')) return handleInbox(req, res, url);
+
   if (req.method === 'GET' && pathname === '/api/health') {
-    sendJson(res, 200, { ok: true });
+    sendJson(res, 200, TEST_MODE ? { ok: true, preview: true } : { ok: true });
     return;
   }
 
@@ -714,8 +727,11 @@ async function handleApi(req, res, url) {
   if (req.method === 'POST' && pathname === '/api/consumer/withdrawals') {
     checkRateLimit(`withdrawal:${getClientIp(req)}`, 5, 15 * 60 * 1000);
     const body = await readJsonBody(req);
-    const request = createConsumerWithdrawalRequest(normalizeConsumerWithdrawalInput(body));
-    sendJson(res, 201, { request });
+    const input = normalizeConsumerWithdrawalInput(body);
+    const { id, duplicate } = requests.save('consumer_withdrawal_requests', body.requestId, input,
+      () => createConsumerWithdrawalRequest(input));
+    const request = getRow('SELECT code, service_name AS serviceName, created_at AS createdAt FROM consumer_withdrawal_requests WHERE id = ?', id);
+    sendJson(res, duplicate ? 200 : 201, { request, duplicate });
     return;
   }
 
@@ -784,17 +800,14 @@ async function handleApi(req, res, url) {
     checkRateLimit(`contact:${ip}`, 5, 15 * 60 * 1000);
     const body = await readJsonBody(req);
     const contactMessage = normalizeContactMessageInput(body);
-    const messageId = saveContactMessage(contactMessage, ip);
-    const delivery = await sendGmailNotification(
+    const { id: messageId, duplicate } = requests.save('contact_messages', body.requestId, contactMessage,
+      () => saveContactMessage(contactMessage, ip));
+    sendJson(res, 200, { ok: true, id: messageId, messageId, duplicate });
+    if (!duplicate) await requests.notify('contact_messages', messageId, () => sendGmailNotification(
       `Nueva consulta web #${messageId} - ${contactMessage.fullName}`,
       buildContactMessageEmailHtml(contactMessage, ip, messageId),
       { recipientType: 'contact', logLabel: 'consulta de contacto', replyTo: contactMessage.email }
-    );
-    updateContactMessageDelivery(messageId, delivery);
-    if (!delivery.sent) {
-      throw createHttpError(502, 'No se pudo enviar la consulta en este momento. Intentalo nuevamente.', true);
-    }
-    sendJson(res, 200, { ok: true, messageId, emailSent: delivery.sent });
+    ));
     return;
   }
 
@@ -803,13 +816,13 @@ async function handleApi(req, res, url) {
     checkRateLimit(`quote:${ip}`, 8, 15 * 60 * 1000);
     const body = await readJsonBody(req);
     const quote = normalizeTransferenciaQuoteInput(body);
-    const quoteId = saveTransferenciaQuote(quote, ip, body);
-    const geo = await getGeoForIp(ip);
-    sendGmailNotification(
+    const { id: quoteId, duplicate } = requests.save('transferencia_quotes', body.requestId, quote,
+      () => saveTransferenciaQuote(quote, ip, body));
+    sendJson(res, 200, { ok: true, id: quoteId, quoteId, duplicate });
+    if (!duplicate) await requests.notify('transferencia_quotes', quoteId, async () => sendGmailNotification(
       `Nueva cotizacion de transferencia #${quoteId} - ${quote.typeLabel} - ${quote.priceFormatted}`,
-      buildTransferenciaQuoteEmailHtml(quote, ip, body, quoteId, geo)
-    ).catch(err => console.error('[Gmail] Error inesperado:', err.message));
-    sendJson(res, 200, { ok: true, quoteId });
+      buildTransferenciaQuoteEmailHtml(quote, ip, body, quoteId, await getGeoForIp(ip))
+    ));
     return;
   }
 
@@ -929,7 +942,11 @@ async function handleApi(req, res, url) {
     const body = await readJsonBody(req);
     const eventName = readNullableString(body.event) || 'click';
     const element = readNullableString(body.element);
-    const page = readNullableString(body.page) || '/';
+    if ((eventName === 'campaign_entry' && !/^(?:instagram|google)_(?:transferencias|seguros)$/.test(element || '')) ||
+        (eventName === 'whatsapp_intent' && !['insurance', 'transfer', 'general'].includes(element))) {
+      throw createHttpError(400, 'Identificador de campaña o canal inválido.', true);
+    }
+    const page = (readNullableString(body.page) || '/').split(/[?#]/)[0].slice(0, 180);
     runStatement(
       `INSERT INTO analytics_events (event_name, element, page, ip, created_at)
        VALUES (?, ?, ?, ?, ?)`,
@@ -997,11 +1014,25 @@ async function handleApi(req, res, url) {
   throw createHttpError(404, 'Ruta no encontrada.', true);
 }
 
+const visibilityByPage = {
+  mercado: 'mercado-page', autos: 'mercado-page', inmuebles: 'mercado-page',
+  'terreno-lomas-de-jardin': 'mercado-page', seguros: 'seguros-page', 'cotizar-seguro': 'seguros-page',
+  'transferencia-automotor': 'transferencias', 'cotizar-transferencia': 'transferencias',
+  'informe-de-dominio': 'informe-dominio', 'denuncia-de-venta': 'denuncia-venta',
+  'cedula-y-titulo-automotor': 'cedula-titulo', 'inscripcion-0km': 'inscripcion-0km',
+  'prendas-y-tramites-registrales': 'prendas-registrales', 'asesoramiento-automotor': 'asesoramiento',
+  'boleto-compra-venta-inmuebles': 'boleto-compra-venta', 'contratos-de-alquiler': 'contratos-alquiler'
+};
+
 async function serveStatic(req, res, pathname) {
   if (!['GET', 'HEAD'].includes(req.method)) {
     throw createHttpError(405, 'Metodo no permitido.');
   }
 
+  if (['/liderar-seguros', '/liderar-seguros.html', '/liderar-seguros/'].includes(pathname)) {
+    redirectCleanUrl(req, res, '/seguros');
+    return;
+  }
   if (pathname === '/index.html') {
     redirectCleanUrl(req, res, '/');
     return;
@@ -1046,8 +1077,27 @@ async function serveStatic(req, res, pathname) {
     'X-Content-Type-Options': 'nosniff',
     'X-Frame-Options': 'SAMEORIGIN',
     'Referrer-Policy': 'strict-origin-when-cross-origin',
+    ...(TEST_MODE && { 'Content-Security-Policy': "script-src 'self' 'unsafe-inline'; connect-src 'self'; frame-src 'none'; form-action 'self'" }),
     ...(IS_PRODUCTION && { 'Strict-Transport-Security': 'max-age=31536000; includeSubDomains' })
   };
+
+  // La configuración del panel del servidor puede diferir de la PC que generó el HTML.
+  if (pathname === '/sitemap.xml' || ext === '.html') {
+    const disabled = new Set(listServiceSettings().filter(s => !s.enabled).map(s => s.id));
+    if (pathname === '/sitemap.xml') {
+      const source = getStaticAsset(filePath, stat).raw.toString('utf8');
+      const xml = source.replace(/<url>[\s\S]*?<\/url>/g, entry => {
+        const slug = entry.match(/<loc>https:\/\/gestoriasonia\.ar\/([^<]*)<\/loc>/)?.[1];
+        return disabled.has(visibilityByPage[slug]) ? '' : entry;
+      });
+      res.writeHead(200, { ...baseHeaders, 'Content-Type': contentType, 'Cache-Control': 'no-cache', 'Content-Length': Buffer.byteLength(xml) });
+      return res.end(req.method === 'HEAD' ? undefined : xml);
+    }
+    const slug = path.basename(filePath, '.html');
+    if (disabled.has(visibilityByPage[slug]) || ['admin', 'gracias-reserva', 'cotizacion-transferencia-resultado'].includes(slug)) {
+      baseHeaders['X-Robots-Tag'] = 'noindex, nofollow';
+    }
+  }
 
   // Assets versionados con ?v=... (cache-bust.js) se pueden cachear indefinidamente.
   const isVersioned = /[?&]v=/.test(req.url || '');
@@ -1057,6 +1107,32 @@ async function serveStatic(req, res, pathname) {
     : isVersioned
       ? 'public, max-age=31536000, immutable'
       : 'public, max-age=300, must-revalidate';
+
+  // Los navegadores de celular piden partes del video para empezar y buscar.
+  if (ext === '.mp4' && req.headers.range) {
+    const range = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range);
+    let start = 0;
+    let end = stat.size - 1;
+    if (range?.[1]) {
+      start = Number(range[1]);
+      if (range[2]) end = Math.min(end, Number(range[2]));
+    } else if (range?.[2]) {
+      start = Math.max(0, stat.size - Number(range[2]));
+    }
+    if (!range || !(range[1] || range[2]) || start > end || !Number.isSafeInteger(start)) {
+      res.writeHead(416, { 'Content-Range': `bytes */${stat.size}` });
+      return res.end();
+    }
+    res.writeHead(206, { ...baseHeaders, 'Content-Type': contentType, 'Accept-Ranges': 'bytes',
+      'Content-Length': end - start + 1, 'Content-Range': `bytes ${start}-${end}/${stat.size}`, 'Cache-Control': cacheControl });
+    if (req.method === 'HEAD') return res.end();
+    const stream = fs.createReadStream(filePath, { start, end });
+    stream.on('error', () => res.destroy());
+    res.on('close', () => stream.destroy());
+    stream.pipe(res);
+    return;
+  }
+  if (ext === '.mp4') baseHeaders['Accept-Ranges'] = 'bytes';
 
   // Archivos grandes (imagenes) se sirven en streaming, con ETag/Cache-Control baratos
   // derivados de mtime+size, sin cargarlos enteros en memoria.
@@ -1134,7 +1210,7 @@ function redirectCleanUrl(req, res, cleanPath) {
 
 // Carpetas y archivos que NUNCA deben servirse por HTTP aunque vivan dentro de ROOT_DIR.
 const DENY_TOP_SEGMENTS = new Set([
-  'data', 'node_modules', '.git', '.claude', '_pgbackup', '_pginfo', 'scripts'
+  'data', 'node_modules', '.git', '.claude', '_pgbackup', '_pginfo', 'scripts', 'private', 'tests'
 ]);
 const DENY_EXACT_FILES = new Set([
   'server.js', '.env', 'package.json', 'package-lock.json', '.gitignore',
@@ -1427,16 +1503,7 @@ function createConsumerWithdrawalRequest(input) {
     now
   );
 
-  console.log(`[Arrepentimiento] ${code} - ${input.fullName} - ${input.serviceName}`);
-
-  return {
-    code,
-    fullName: input.fullName,
-    serviceName: input.serviceName,
-    contractDate: input.contractDate,
-    status: 'received',
-    createdAt: now
-  };
+  return getRow('SELECT id FROM consumer_withdrawal_requests WHERE code = ?', code).id;
 }
 
 function updateProperty(id, input) {
@@ -2030,47 +2097,21 @@ function saveContactMessage(input, ip) {
   return Number(result.lastInsertRowid);
 }
 
-function updateContactMessageDelivery(messageId, delivery) {
-  runStatement(
-    'UPDATE contact_messages SET email_delivery_status = ?, email_delivery_message = ? WHERE id = ?',
-    delivery.sent ? 'sent' : 'failed',
-    delivery.message || delivery.reason || null,
-    messageId
-  );
-}
-
 function normalizeTransferenciaQuoteInput(payload) {
   const clientWhatsapp = normalizeWhatsappNumber(readString(payload.clientWhatsapp));
   const price = Number(payload.price);
 
-  if (!clientWhatsapp) {
+  if (!/^\d{10,15}$/.test(clientWhatsapp)) {
     throw createHttpError(400, 'Ingresa un numero de WhatsApp valido.', true);
   }
 
-  if (!Number.isFinite(price) || price <= 0) {
+  if (!Number.isSafeInteger(price) || price < 1 || price > 999999999999) {
     throw createHttpError(400, 'Ingresa un precio de compra valido.', true);
   }
 
-  return {
-    clientWhatsapp,
-    typeLabel: readString(payload.typeLabel) || 'Vehiculo',
-    misionesLabel: readString(payload.misionesLabel) || '-',
-    price,
-    priceFormatted: readString(payload.priceFormatted) || String(price),
-    ageLabel: readString(payload.ageLabel) || '-',
-    buyerSignatureLabel: readString(payload.buyerSignatureLabel) || '-',
-    includeBreakdown: toBoolean(payload.includeBreakdown),
-    serviceFeeFormatted: readString(payload.serviceFeeFormatted) || '-',
-    registryAmountFormatted: readString(payload.registryAmountFormatted) || '-',
-    stampedTotalFormatted: readString(payload.stampedTotalFormatted) || '-',
-    stampsFormatted: readString(payload.stampsFormatted) || '-',
-    interestFormatted: readString(payload.interestFormatted) || '-',
-    penaltyFormatted: readString(payload.penaltyFormatted) || '-',
-    totalFormatted: readString(payload.totalFormatted) || '-',
-    registryNote: readString(payload.registryNote),
-    selladoNote: readString(payload.selladoNote),
-    disclaimer: readString(payload.disclaimer)
-  };
+  return require('./private/quote')(payload, {
+    price, clientWhatsapp, includeBreakdown: toBoolean(payload.includeBreakdown)
+  }, createHttpError);
 }
 
 function saveTransferenciaQuote(quote, ip, rawPayload) {
@@ -2128,6 +2169,7 @@ function saveTransferenciaQuote(quote, ip, rawPayload) {
 function normalizeWhatsappNumber(value) {
   const digits = String(value || '').replace(/\D/g, '').replace(/^0+/, '');
   if (!digits) return '';
+  if (String(value).trim().startsWith('+') && !digits.startsWith('54')) return digits;
   if (digits.startsWith('549')) return digits;
   if (digits.startsWith('54') && digits.length === 12) return `549${digits.slice(2)}`;
   if (digits.startsWith('9') && digits.length === 11) return `54${digits}`;
@@ -2139,11 +2181,11 @@ function normalizeWhatsappNumber(value) {
 function buildTransferenciaClientContactMessage(quote, quoteId) {
   const lines = [
     'Hola, vimos que hiciste una consulta en nuestra pagina web https://gestoriasonia.ar por una cotizacion de transferencia.',
-    `El precio de la cotizacion es: ${quote.includeBreakdown ? quote.totalFormatted : 'a confirmar con la documentacion'}.`,
+    `Total estimado: ${quote.includeBreakdown ? quote.totalFormatted : 'a confirmar con la documentacion'}.`,
     '',
     'Datos de tu consulta:',
     `Tipo: ${quote.typeLabel}`,
-    `Domicilio del titular nuevo: ${quote.misionesLabel}`,
+    `Domicilio del titular nuevo en Misiones: ${quote.misionesLabel}`,
     `Precio de compra informado: ${quote.priceFormatted}`,
     `Firma del vendedor: ${quote.ageLabel}`,
     `Firma del comprador: ${quote.buyerSignatureLabel}`
@@ -2325,7 +2367,7 @@ async function getGeoForIp(ip) {
     proxy: null,
     hosting: null
   };
-  if (!ip || ip === '::1' || ip === '127.0.0.1') return empty;
+  if (TEST_MODE || !ip || ip === '::1' || ip === '127.0.0.1' || ip === '::ffff:127.0.0.1') return empty;
 
   const cached = geoCache.get(ip);
   if (cached && Date.now() - cached.cachedAt < GEO_CACHE_TTL_MS) {
@@ -2388,7 +2430,7 @@ async function getGeoForIp(ip) {
 }
 
 async function getGoogleReviews() {
-  const hasPlacesConfig = Boolean(GOOGLE_PLACES_API_KEY && GOOGLE_PLACE_ID);
+  const hasPlacesConfig = !TEST_MODE && Boolean(GOOGLE_PLACES_API_KEY && GOOGLE_PLACE_ID);
 
   if (!hasPlacesConfig) {
     return buildGoogleReviewsFallback('missing_credentials');
@@ -2398,22 +2440,28 @@ async function getGoogleReviews() {
     return reviewsCache.data;
   }
 
-  try {
-    const url =
-      `https://places.googleapis.com/v1/places/${encodeURIComponent(GOOGLE_PLACE_ID)}` +
-      `?fields=rating,userRatingCount,reviews` +
-      `&key=${encodeURIComponent(GOOGLE_PLACES_API_KEY)}` +
-      `&languageCode=es`;
+  if (!reviewsCache.loading) {
+    reviewsCache.loading = loadGoogleReviews().finally(() => { reviewsCache.loading = null; });
+  }
+  return reviewsCache.loading;
+}
 
-    const placesRes = await fetch(url, { signal: AbortSignal.timeout(5000) });
+async function loadGoogleReviews() {
+  try {
+    const place = GOOGLE_PLACE_ID.trim().replace(/^places\//, '');
+    const url = `https://places.googleapis.com/v1/places/${encodeURIComponent(place)}?languageCode=es`;
+    const placesRes = await fetch(url, {
+      headers: { 'X-Goog-Api-Key': GOOGLE_PLACES_API_KEY.trim(), 'X-Goog-FieldMask': 'rating,userRatingCount,reviews' },
+      signal: AbortSignal.timeout(5000)
+    });
     const placesData = await placesRes.json().catch(() => ({}));
 
     if (!placesRes.ok) {
-      const message = placesData?.error?.message || `HTTP ${placesRes.status}`;
-      throw new Error(message);
+      const code = placesData?.error?.details?.find(d => d.reason)?.reason || placesData?.error?.status;
+      throw new Error(`HTTP ${placesRes.status} ${String(code || '').replace(/[^A-Z_]/g, '').slice(0, 60)}`);
     }
 
-    const reviews = (placesData.reviews || []).map(normalizePlacesReview);
+    const reviews = (placesData.reviews || []).map(normalizePlacesReview).filter(r => r.author && r.text && r.rating);
 
     const result = {
       fallback: false,
@@ -2430,7 +2478,9 @@ async function getGoogleReviews() {
     return result;
   } catch (err) {
     console.error('[reviews] Error al obtener reseñas de Google Places:', err.message);
-    return buildGoogleReviewsFallback('google_places_error');
+    reviewsCache.data = buildGoogleReviewsFallback('google_places_error');
+    reviewsCache.expiresAt = Date.now() + 15 * 60 * 1000;
+    return reviewsCache.data;
   }
 }
 
@@ -2441,9 +2491,11 @@ function normalizePlacesReview(review) {
 
   return {
     id: reviewId,
-    author: author.displayName || 'Cliente',
+    author: author.displayName || '',
+    authorUrl: author.uri || null,
+    reviewUrl: review.googleMapsUri || null,
     photoUrl: author.photoUri || null,
-    rating: typeof review.rating === 'number' ? Math.min(5, Math.max(0, review.rating)) : 5,
+    rating: [1, 2, 3, 4, 5].includes(review.rating) ? review.rating : null,
     text: review.text?.text || review.originalText?.text || '',
     createTime: publishTime,
     relativeTime: review.relativePublishTimeDescription || formatReviewRelativeTime(publishTime)
@@ -2454,7 +2506,7 @@ function buildGoogleReviewsFallback(reason) {
   return {
     fallback: true,
     reason,
-    rating: 4.8,
+    rating: null,
     totalReviewCount: null,
     reviews: [],
     reviewsUrl: GOOGLE_REVIEWS_URL,
@@ -2512,6 +2564,7 @@ async function getGmailAccessToken() {
 }
 
 async function sendGmailNotification(subject, htmlBody, options = {}) {
+  if (TEST_MODE) return { sent: false, reason: 'test_mode' };
   const accessToken = await getGmailAccessToken();
   if (!accessToken) {
     console.warn('[Gmail] No se pudo obtener access token. Verificar variables de entorno GMAIL_*.');

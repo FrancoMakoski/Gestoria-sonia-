@@ -17,6 +17,7 @@
   }
 
   let isSubmitting = false;
+  let previous;
   const defaultLabel = submitButton ? submitButton.textContent.trim() : 'Enviar solicitud';
 
   function setSubmittingState(nextState) {
@@ -60,8 +61,11 @@
       details: formData.get('details'),
       acceptedPrivacy: formData.get('acceptedPrivacy') === 'on',
       originChannel: 'web',
-      pageUrl: window.location.href
+      pageUrl: location.origin + location.pathname
     };
+    const signature = JSON.stringify(payload);
+    if (previous?.signature !== signature) previous = { signature, requestId: crypto.randomUUID() };
+    payload.requestId = previous.requestId;
 
     setSubmittingState(true);
 
@@ -75,7 +79,7 @@
       });
 
       const data = await response.json().catch(() => ({}));
-      if (!response.ok) {
+      if (!response.ok || !data.request?.code) {
         throw new Error(data.error || 'No se pudo registrar la solicitud.');
       }
 
@@ -86,12 +90,13 @@
         'success',
         `
           <h3>Solicitud registrada</h3>
-          <p>Tu pedido de arrepentimiento o revocacion ya fue recibido para <strong>${serviceName}</strong>.</p>
+          <p>Tu pedido de arrepentimiento o revocación ya fue recibido para <strong>${serviceName}</strong>.</p>
           <div class="legal-code">${code}</div>
-          <p>Conserva este codigo. Si necesitas seguimiento, podes escribir por WhatsApp o correo electronico indicando este numero.</p>
+          <p>Conservá este código. Para consultar el estado, escribinos por WhatsApp o correo electrónico e indicá el número.</p>
         `
       );
 
+      previous = null;
       form.reset();
       if (contractDateInput) {
         contractDateInput.max = todayIso;

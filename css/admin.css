@@ -1868,3 +1868,274 @@ textarea:focus,
   border-color: var(--stroke);
   color: var(--muted);
 }
+
+/* Bandeja de consultas */
+.inbox {
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.inbox h2, .inbox h3, .inbox dd, .inbox p {
+  margin: 0;
+}
+
+.inbox h3, .inbox p, .inbox summary, .inbox small, .inbox dt {
+  font-size: .88rem;
+  color: var(--muted);
+}
+
+.inbox summary {
+  cursor: pointer;
+  padding: 10px 0;
+  color: var(--accent);
+}
+
+.inbox details p {
+  max-width: 90ch;
+  margin-bottom: 8px;
+}
+
+.inbox-origins {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: 20px;
+  padding: 16px;
+  border-radius: var(--radius);
+  margin-bottom: 10px;
+  background: var(--bg-soft);
+}
+
+.inbox-origins h4, .inbox-origins dl {
+  margin: 0;
+  color: var(--accent);
+}
+
+.inbox-origins h4 { margin-bottom: 8px; }
+.inbox-origins dd { font-weight: 700; font-variant-numeric: tabular-nums; }
+.inbox-origins dl div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  border-top: 1px solid var(--stroke);
+  padding: 6px 0;
+}
+
+.inbox-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  background: var(--accent);
+  border-radius: var(--radius);
+  margin: 8px 0 0;
+  color: #fff;
+}
+
+.inbox-metrics div {
+  padding: 16px 20px;
+  border-left: 1px solid #ffffff2e;
+}
+
+.inbox-metrics dt {
+  color: #f0d7aa;
+  font-weight: 600;
+}
+
+.inbox-metrics dd {
+  font-size: 1.8rem;
+  font-weight: 700;
+}
+
+.inbox-metrics small {
+  color: #edf2fb;
+  display: block;
+  font-weight: 400;
+}
+
+.inbox-filters {
+  display: grid;
+  align-items: end;
+  grid-template-columns: minmax(14rem, 2fr) repeat(3, minmax(10rem, 1fr)) auto auto;
+  gap: 12px;
+  margin: 18px 0;
+}
+
+.inbox label, .inbox select, .inbox input {
+  min-width: 0;
+}
+
+.inbox select, .inbox input {
+  height: 46px;
+  padding: 8px;
+}
+
+.inbox :focus-visible {
+  outline: 3px solid #295d9b;
+  outline-offset: 2px;
+}
+
+.inbox button:disabled {
+  opacity: .58;
+  cursor: default;
+}
+
+#inbox-list {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+}
+
+.inbox-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) minmax(0, 1.5fr) 8rem 9rem auto;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  padding: 16px 10px;
+  border: 0;
+  border-top: 1px solid var(--stroke);
+  background: transparent;
+  font-size: .94rem;
+  text-align: left;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.inbox-row:hover, .inbox-row:focus-visible {
+  background: var(--accent-soft);
+}
+
+.inbox-row strong, .inbox-row small {
+  display: block;
+}
+
+.inbox-row strong, .inbox-row > :last-child {
+  color: var(--accent);
+}
+
+.inbox-row > :last-child {
+  font-size: 1.5rem;
+}
+
+.inbox-subject {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.inbox-status {
+  justify-self: start;
+  font-weight: 700;
+  font-size: .85rem;
+  padding: 4px 10px;
+  border-radius: 20px;
+  background: #e9ebef;
+}
+
+.inbox-status[data-status="new"] { color: #754200; background: #fcebc9; }
+.inbox-status[data-status="responded"] { color: #173e76; background: #e3efff; }
+.inbox-status[data-status="hired"] { color: #10513c; background: #cdf2e2; }
+.inbox-notification { color: var(--muted); font-size: .85rem; }
+.inbox-notification[data-delivery="failed"] { color: #a32020; font-weight: 700; }
+
+#inbox-pages, .inbox-dialog-header, .inbox-links {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+#inbox-pages {
+  margin-top: 20px;
+  justify-content: center;
+}
+
+body:has(#inbox-dialog[open]) {
+  overflow: hidden;
+}
+
+#inbox-dialog {
+  border: 0;
+  border-radius: 14px;
+  background: #fffdfb;
+  color: var(--text);
+  width: min(660px, calc(100% - 24px));
+  max-width: none;
+  max-height: 90dvh;
+  padding: 0 24px 24px;
+  overscroll-behavior: contain;
+}
+
+#inbox-dialog::backdrop {
+  background: rgb(14 29 56 / 60%);
+}
+
+.inbox-dialog-header {
+  position: sticky;
+  top: 0;
+  background: #fffdfb;
+  justify-content: space-between;
+  padding: 18px 0;
+  color: var(--accent);
+}
+
+.inbox-dialog-header h2 {
+  font-size: 1.25rem;
+  flex: 1;
+}
+
+#inbox-detail dl > div {
+  display: grid;
+  grid-template-columns: 31% minmax(0, 1fr);
+  gap: 10px;
+  border-bottom: 1px solid var(--stroke);
+  padding: 9px 0;
+}
+
+#inbox-detail dd {
+  white-space: pre-wrap;
+}
+
+#inbox-edit {
+  display: grid;
+  gap: 14px;
+}
+
+#inbox-feedback:not(:empty) {
+  padding: 12px;
+  background: var(--bg-soft);
+  margin-top: 12px;
+}
+
+@media (max-width: 1120px) {
+  .inbox-filters { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .inbox-search { grid-column: span 2; }
+}
+
+@media (max-width: 900px) {
+  .tabs-bar { width: 100%; flex-wrap: wrap; border-radius: 8px; }
+  .inbox-row { grid-template-columns: 1fr 1fr auto; gap: 8px 16px; }
+  .inbox-row > :last-child { grid-column: 3; grid-row: 1 / span 3; }
+  .inbox-subject { grid-column: span 2; }
+  .inbox-metrics { grid-template-columns: 1fr 1fr; }
+}
+
+@media (max-width: 720px) {
+  .tabs-bar { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
+  .tab-button { min-height: 44px; padding: 8px 4px; font-size: .9rem; }
+  .dashboard-topbar .topbar-actions { display: flex; flex-wrap: wrap; }
+  .dashboard-topbar .user-dropdown { left: 0; right: auto; }
+  .inbox .admin-card { padding: 16px; }
+  .inbox-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .inbox-filters label:nth-child(4) { grid-column: span 2; }
+  .inbox :is(select, input, textarea) { font-size: 1rem; }
+  .inbox-metrics div { padding: 10px; }
+  .inbox-metrics :is(dt, small) { font-size: .8rem; }
+  .inbox-row { padding-inline: 0; }
+  .inbox-row > :first-child, .inbox-row > :nth-child(2) { grid-column: span 2; }
+  .inbox-row > :last-child { grid-row: 1 / span 4; }
+  .inbox-row > :first-child { display: flex; flex-wrap: wrap; justify-content: space-between; }
+  #inbox-dialog { padding: 0 16px 16px; }
+  #inbox-detail dl > div { grid-template-columns: 1fr; gap: 2px; }
+  #inbox-pages .btn { padding-inline: 10px; }
+}
