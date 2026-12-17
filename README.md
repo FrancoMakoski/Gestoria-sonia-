@@ -44,6 +44,12 @@ La cuenta de administrador se crea en el primer arranque y la clave se define co
 1. Ejecutá `npm run seo` si cambian los servicios, etiquetas o plantillas. El contenido de las nueve fichas se genera a partir de `js/site.js` y las plantillas. El servidor filtra el mapa de acuerdo con los servicios activos.
 2. Ejecutá `node scripts/cache-bust.js`, `node scripts/verificar-prerender.js` y `npm test`. Las pruebas crean su propia base temporal, separada de las consultas reales, con las conexiones a proveedores desactivadas.
 3. Revisá los archivos de la versión y respaldá la base SQLite del servidor y los archivos subidos antes de actualizar la instalación. Conservá el almacenamiento y las variables de entorno del alojamiento. Las migraciones agregan campos e índices y una tabla de seguimiento. Los registros anteriores sin clasificación aparecen como nuevos y los avisos sin información se muestran sin confirmar.
-4. Verificá en el dominio publicado la portada, las siete vueltas a servicios, el acceso autenticado y las respuestas de `/sitemap.xml` y `/api/reviews`. Si Google Places no devuelve datos, el inicio ofrece un enlace a la ficha de Google Maps sin publicar una valoración fija.
+4. Verificá en el dominio publicado la portada, las siete vueltas a servicios, el acceso autenticado y las respuestas de `/sitemap.xml` y `/api/reviews`.
+
+### Opiniones de clientes
+
+En `index.html#opiniones` hay una selección consultada el 17 de diciembre de 2026 en la [pestaña de reseñas de Google Maps](https://www.google.com/maps/place/GESTOR%C3%8DA+Sonia+Altamirano/@-27.037138,-55.2350133,15z/data=!4m8!3m7!1s0x94f8111272795481:0xbfaf381b9d3beff9!8m2!3d-27.0371066!4d-55.2348587!9m1!1b1!16s%2Fg%2F11pvy5dtw_!5m1!1e1). Las cinco opiniones escritas enlazan a sus originales. El promedio de 4,9 sobre 5 considera las siete valoraciones, incluidas las dos sin texto.
+
+La selección fechada se ve también sin JavaScript o si falla Google Places. Cuando el servidor devuelve datos válidos, `initHomeReviews` actualiza la sección. Para refrescar la copia de la portada, revisá el promedio, la cantidad, la fecha y cada comentario con su vínculo de «Compartir reseña» en Maps. Actualizá también la prueba de cantidad si cambia el número de comentarios publicados.
 
 Para registrar las campañas, usá `utm_source=google` o `utm_source=instagram` y `utm_campaign=transferencias` o `utm_campaign=seguros`. Las aperturas de WhatsApp se cuentan aparte de los formularios recibidos. La reserva se mide desde el evento del calendario integrado. Visitar la página de agradecimiento no confirma un turno.

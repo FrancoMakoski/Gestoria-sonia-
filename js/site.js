@@ -1020,7 +1020,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   initContactForm();
   initSegurosConsultaForm();
   initQuienesReadMore();
-  initReviewsCarousel();
+  initHomeReviews();
   initHomeServiceDropdowns();
   initGestoriaServiceGallery();
   initGestoriaServicePage();
@@ -2461,187 +2461,63 @@ function renderTransferCalculator() {
   `;
 }
 
-async function initReviewsCarousel() {
-  const root = document.querySelector('[data-reviews-carousel]');
-  if (!root) return;
+// La portada ya incluye los comentarios públicos y sus enlaces individuales.
+// Una respuesta incompleta o un error de Places no debe vaciar esa selección.
+async function initHomeReviews() {
+  const section = document.querySelector('[data-reviews]');
+  if (!section) return;
 
-  const track = root.querySelector('[data-reviews-track]');
-  const prevButton = root.querySelector('[data-review-prev]');
-  const nextButton = root.querySelector('[data-review-next]');
-  const dotsContainer = root.querySelector('[data-review-dots]');
-  const emptyState = root.querySelector('[data-reviews-empty]');
-  const ratingValue = root.querySelector('[data-reviews-rating]');
-  const totalValue = root.querySelector('[data-reviews-total]');
-  const ratingStars = root.querySelector('[data-reviews-stars]');
-  const reviewsLink = root.querySelector('[data-reviews-link]');
-
-  if (!track) return;
-
-  const defaultReviewsUrl = reviewsLink?.getAttribute('href') || 'https://maps.app.goo.gl/nKTV4h44HSK61qzRA';
-  let reviewsUrl = defaultReviewsUrl;
-
+  const grid = section.querySelector('[data-reviews-grid]');
+  const cards = Array.from(grid.querySelectorAll('[data-review-card]'));
+  const allReviews = section.querySelector('[data-reviews-link]').href;
+  let data;
   try {
-    const data = await fetchJson('/api/reviews');
-    reviewsUrl = safeUrl(data.reviewsUrl || defaultReviewsUrl, defaultReviewsUrl);
-    const reviews = Array.isArray(data.reviews) ? data.reviews.filter(review => review?.text || review?.author) : [];
-
-    if (reviewsLink) reviewsLink.href = reviewsUrl;
-    if (reviews.length > 0 && !data.fallback) {
-      root.classList.remove('reviews-carousel--empty');
-      updateReviewsSummary(root, data, ratingValue, totalValue, ratingStars);
-      track.innerHTML = reviews.map(review => renderGoogleReviewCard(review, reviewsUrl)).join('');
-      if (emptyState) emptyState.hidden = true;
-    } else {
-      track.innerHTML = '';
-      if (emptyState) emptyState.hidden = false;
-      root.classList.add('reviews-carousel--empty');
-      return;
-    }
-  } catch (error) {
-    console.warn('No se pudieron cargar las rese\u00f1as de Google.', error);
-    track.innerHTML = '';
-    if (reviewsLink) reviewsLink.href = reviewsUrl;
-    if (emptyState) emptyState.hidden = false;
-    root.classList.add('reviews-carousel--empty');
+    data = await fetchJson('/api/reviews');
+  } catch {
     return;
   }
+  if (!data || data.fallback) return;
 
-  const cards = Array.from(root.querySelectorAll('[data-review-card]'));
-  if (cards.length === 0) return;
-
-  let page = 0;
-  let pages = 1;
-  let resizeFrame = 0;
-
-  const getPerPage = () => {
-    const value = Number.parseInt(getComputedStyle(root).getPropertyValue('--reviews-per-page'), 10);
-    return Number.isFinite(value) && value > 0 ? value : 3;
-  };
-
-  const buildDots = () => {
-    if (!dotsContainer) return;
-
-    dotsContainer.innerHTML = '';
-    for (let index = 0; index < pages; index += 1) {
-      const dot = document.createElement('button');
-      dot.type = 'button';
-      dot.className = 'reviews-carousel-dot';
-      dot.setAttribute('aria-label', `Ir a la p\u00e1gina ${index + 1} de rese\u00f1as`);
-      dot.addEventListener('click', () => {
-        page = index;
-        updateCarousel();
-      });
-      dotsContainer.appendChild(dot);
-    }
-  };
-
-  function updateCarousel() {
-    const perPage = getPerPage();
-    const nextPages = Math.max(1, Math.ceil(cards.length / perPage));
-
-    if (nextPages !== pages) {
-      pages = nextPages;
-      buildDots();
-    }
-
-    page = Math.min(Math.max(page, 0), pages - 1);
-    const target = cards[page * perPage] || cards[0];
-    const offset = Math.max(0, target.offsetLeft - track.offsetLeft);
-    track.style.transform = `translateX(-${offset}px)`;
-    root.classList.toggle('reviews-carousel--single', pages <= 1);
-
-    if (prevButton) prevButton.disabled = page === 0;
-    if (nextButton) nextButton.disabled = page >= pages - 1;
-
-    dotsContainer?.querySelectorAll('.reviews-carousel-dot').forEach((dot, index) => {
-      const isActive = index === page;
-      dot.classList.toggle('is-active', isActive);
-      dot.setAttribute('aria-current', isActive ? 'true' : 'false');
-    });
+  const { rating, totalReviewCount, reviews } = data;
+  if (Number.isFinite(rating) && rating >= 1 && rating <= 5 &&
+      Number.isInteger(totalReviewCount) && totalReviewCount > 0) {
+    section.querySelector('[data-reviews-rating]').textContent = rating.toFixed(1).replace('.', ',');
+    section.querySelector('[data-reviews-stars]').style.setProperty('--review-fill', (rating * 20) + '%');
+    const label = totalReviewCount === 1 ? ' reseña' : ' reseñas';
+    section.querySelector('[data-reviews-total]').textContent = totalReviewCount + label + ' en Google Maps';
+    section.querySelector('[data-reviews-date]').hidden = true;
   }
 
-  prevButton?.addEventListener('click', () => {
-    page -= 1;
-    updateCarousel();
+  if (!Array.isArray(reviews) || !cards.length || grid.contains(document.activeElement)) return;
+  const valid = reviews.filter(review =>
+    typeof review?.author === 'string' && review.author.trim() &&
+    typeof review.text === 'string' && review.text.trim() &&
+    Number.isInteger(review.rating) && review.rating >= 1 && review.rating <= 5
+  );
+  if (!valid.length) return;
+
+  const fresh = valid.slice(0, 5).map(review => {
+    const card = cards[0].cloneNode(true);
+    const original = cards.find(item =>
+      item.querySelector('.review-author').textContent === review.author &&
+      item.querySelector('q').textContent === review.text
+    );
+    // No dirigir al perfil del autor si Google omite el enlace de la reseña.
+    const url = typeof review.reviewUrl === 'string' ? review.reviewUrl : '';
+    card.href = /^https:\/\/(?:(?:www\.)?google\.com\/maps\/|maps\.app\.goo\.gl\/|maps\.google\.com\/)/i.test(url)
+      ? url : original?.href || allReviews;
+    const words = review.author.split('(')[0].trim().split(/\s+/);
+    card.querySelector('.review-initials').textContent =
+      (words[0].charAt(0) + (words.length > 1 ? words.at(-1).charAt(0) : '')).toUpperCase();
+    card.querySelector('.review-author').textContent = review.author;
+    card.querySelector('q').textContent = review.text;
+    const stars = card.querySelector('.review-stars');
+    stars.textContent = '★'.repeat(review.rating) + '☆'.repeat(5 - review.rating);
+    stars.setAttribute('aria-label', review.rating + ' de 5 estrellas');
+    return card;
   });
-
-  nextButton?.addEventListener('click', () => {
-    page += 1;
-    updateCarousel();
-  });
-
-  window.addEventListener('resize', () => {
-    window.cancelAnimationFrame(resizeFrame);
-    resizeFrame = window.requestAnimationFrame(updateCarousel);
-  });
-
-  updateCarousel();
-}
-
-function updateReviewsSummary(root, data, ratingValue, totalValue, ratingStars) {
-  const rating = Number(data.rating);
-  if (Number.isFinite(rating) && rating > 0) {
-    const formattedRating = rating.toFixed(1).replace('.', ',');
-    if (ratingValue) ratingValue.textContent = formattedRating;
-    if (ratingStars) {
-      ratingStars.setAttribute('aria-label', `${formattedRating} de 5 estrellas`);
-      const stars = Math.min(5, Math.round(rating));
-      ratingStars.textContent = '★'.repeat(stars) + '☆'.repeat(5 - stars);
-    }
-  }
-
-  const totalReviewCount = Number(data.totalReviewCount);
-  if (Number.isFinite(totalReviewCount) && totalReviewCount > 0 && totalValue) {
-    totalValue.textContent = `${totalReviewCount} rese\u00f1as en Google`;
-  }
-
-  root.classList.toggle('reviews-carousel--fallback', Boolean(data.fallback));
-}
-
-function renderGoogleReviewCard(review, reviewsUrl) {
-  const author = review.author || 'Cliente';
-  const rating = Number.isFinite(Number(review.rating)) ? Math.max(1, Math.min(5, Math.round(Number(review.rating)))) : 5;
-  const photoUrl = safeUrl(review.photoUrl || '', '');
-  const relativeTime = review.relativeTime || formatReviewDate(review.createTime);
-  const cardUrl = safeUrl(review.reviewUrl || review.authorUrl || reviewsUrl, '#');
-  const avatar = photoUrl
-    ? `<img class="google-review-avatar" src="${escapeHtml(photoUrl)}" alt="Foto de perfil de ${escapeHtml(author)}" loading="lazy" referrerpolicy="no-referrer">`
-    : `<span class="google-review-avatar google-review-avatar-fallback" aria-hidden="true">${escapeHtml(getReviewInitials(author))}</span>`;
-
-  return `
-    <a class="google-review-card" href="${escapeHtml(cardUrl)}" target="_blank" rel="noopener" data-review-card>
-      <header class="google-review-header">
-        ${avatar}
-        <div class="google-review-author">
-          <h3>${escapeHtml(author)}</h3>
-          ${relativeTime ? `<span>${escapeHtml(relativeTime)}</span>` : ''}
-        </div>
-        <span class="google-review-source" aria-label="Rese\u00f1a en Google">
-          <img src="img/reviews/google-g.svg?v=20260501-154717" alt="" aria-hidden="true" loading="lazy">
-        </span>
-      </header>
-      <div class="google-review-stars" aria-label="${rating} de 5 estrellas">
-        <span aria-hidden="true">${'&#9733;'.repeat(rating)}</span>
-      </div>
-      <p>${escapeHtml(review.text || '')}</p>
-      <small>Google Maps</small>
-    </a>
-  `;
-}
-
-function getReviewInitials(value) {
-  return String(value || 'Cliente')
-    .trim()
-    .split(/\s+/)
-    .slice(0, 2)
-    .map(part => part.charAt(0).toUpperCase())
-    .join('') || 'C';
-}
-
-function formatReviewDate(value) {
-  const date = value ? new Date(value) : null;
-  if (!date || Number.isNaN(date.getTime())) return '';
-  return date.toLocaleDateString('es-AR', { year: 'numeric', month: 'short', day: 'numeric' });
+  cards.forEach(card => card.remove());
+  grid.append(...fresh);
 }
 
 const SERVICE_MODAL_GROUPS = {

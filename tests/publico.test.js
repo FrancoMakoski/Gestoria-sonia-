@@ -47,6 +47,34 @@ test('La portada, la reserva y la ficha distinguen la llamada gratis del asesora
   }
 });
 
+test('Las tarjetas de servicios siguen siendo enlaces completos, sin filas ni flechas adicionales', () => {
+  const home = active('index.html');
+  const services = [...home.matchAll(/<a href="([^"]+)" class="home-area"[^>]*>([\s\S]*?)<\/a>/g)];
+  assert.deepEqual(services.map(match => match[1]), ['gestoria', 'gestoria-inmobiliaria', 'seguros', 'mercado']);
+  for (const [, url, content] of services) {
+    assert.match(content, /<h3>[^<]+<\/h3>/, url);
+    assert.doesNotMatch(content, /<span|<svg|→/, url);
+  }
+  assert.doesNotMatch(home, /→|data-review-(next|prev)/);
+  assert.doesNotMatch(read('css/styles.css'), /\.home-(?:area span|more)::after/);
+});
+
+test('Las cinco opiniones con texto tienen enlaces distintos y funcionan sin Google Places ni JavaScript', () => {
+  const home = active('index.html');
+  const section = home.split('<section id="opiniones"')[1].split('</section>')[0];
+  const links = [...section.matchAll(/<a [^>]*href="(https:\/\/maps\.app\.goo\.gl\/\w+)"[^>]*data-review-card>([\s\S]*?)<\/a>/g)];
+  assert.equal(links.length, 5);
+  assert.equal(new Set(links.map(match => match[1])).size, links.length);
+  for (const [markup, , content] of links) {
+    assert.match(markup, /target="_blank" rel="noopener noreferrer"/);
+    assert.match(content, /class="review-author">[^<]+</);
+    assert.match(content, /<q>[^<]+<\/q>/);
+    assert.match(content, /aria-label="[1-5] de 5 estrellas"/);
+  }
+  assert.match(section, /google\.com\/maps\/place\/[^"]+!9m1!1b1[^"]*"[^>]+data-reviews-link/);
+  assert.match(section, /data-reviews-date>[^<]*<time datetime="\d{4}-\d{2}-\d{2}"/);
+});
+
 test('Las etiquetas de campaña se cuentan una vez por sesión y no incluyen texto del visitante', async () => {
   const analytics = read('js/site.js');
   const source = analytics.slice(analytics.indexOf('function trackCampaignEntry()'), analytics.indexOf('function initAnalyticsTracking()'));
